@@ -66,7 +66,7 @@ export function Sidebar({
   }, [activeSession?.id, loadSessions]);
 
   const handleNewSession = async () => {
-    const BASE = 'Novo músico';
+    const BASE = 'New musician';
     const existingCount = sessions.filter(s => s.title === BASE || s.title.startsWith(`${BASE} (`)).length;
     const title = existingCount === 0 ? BASE : `${BASE} (${existingCount + 1})`;
 
@@ -128,7 +128,7 @@ export function Sidebar({
         <button
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
           className="p-2.5 rounded-full hover:bg-white/10 transition-colors flex-shrink-0"
-          aria-label="Alternar menu"
+          aria-label="Toggle menu"
         >
           <PanelLeft className="w-5 h-5 text-white/80" strokeWidth={2} />
         </button>
@@ -156,7 +156,7 @@ export function Sidebar({
           <span className={`ml-3 text-sm font-medium text-white/90 whitespace-nowrap overflow-hidden transition-all duration-300 ${
             isSidebarOpen ? 'opacity-100 w-auto' : 'opacity-0 w-0 hidden'
           }`}>
-            Novo músico
+            New musician
           </span>
         </button>
 
@@ -170,7 +170,7 @@ export function Sidebar({
           <span className={`ml-3 text-sm font-medium text-white/90 whitespace-nowrap overflow-hidden transition-all duration-300 ${
             isSidebarOpen ? 'opacity-100 w-auto' : 'opacity-0 w-0 hidden'
           }`}>
-            Pesquisar músico
+            Search musician
           </span>
         </button>
 
@@ -184,7 +184,7 @@ export function Sidebar({
           <span className={`ml-3 text-sm font-medium text-white/90 whitespace-nowrap overflow-hidden transition-all duration-300 ${
             isSidebarOpen ? 'opacity-100 w-auto' : 'opacity-0 w-0 hidden'
           }`}>
-            Vitrine de músicos
+            Musician showcase
           </span>
         </button>
       </div>
@@ -193,7 +193,7 @@ export function Sidebar({
       <div className="flex-1 overflow-y-auto mt-8 px-3 scrollbar-hide">
         {isSidebarOpen && (
           <div className="mb-3 ml-2">
-            <h3 className="text-sm font-medium text-white/60">Recentes</h3>
+            <h3 className="text-sm font-medium text-white/60">Recent</h3>
           </div>
         )}
         
@@ -207,7 +207,7 @@ export function Sidebar({
               </div>
             ) : sessions.length === 0 ? (
               <p className="text-xs text-white/25 text-center mt-4 px-2">
-                Nenhum músico ainda.<br />Clique em "Novo músico" para começar.
+                No musicians yet.<br />Click "New musician" to get started.
               </p>
             ) : (
               <ul className="space-y-0.5">
@@ -242,7 +242,7 @@ export function Sidebar({
                         <button
                           onClick={e => handleDeleteSession(e, session.id)}
                           className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 hover:text-white ml-1 flex-shrink-0 text-white/40"
-                          title="Excluir"
+                          title="Delete"
                         >
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -300,7 +300,7 @@ export function Sidebar({
             onClick={() => setShowUserMenu(false)}
           >
             <div className="p-3 border-b border-white/5">
-              <div className="text-xs text-white/40">Conectado como</div>
+              <div className="text-xs text-white/40">Signed in as</div>
               <div className="text-sm font-medium text-white mt-0.5">{user?.email}</div>
             </div>
             <button
@@ -310,7 +310,7 @@ export function Sidebar({
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
               </svg>
-              Sair
+              Sign out
             </button>
           </div>
         )}

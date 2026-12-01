@@ -4,26 +4,27 @@ import nebulaBg from '../assets/login-nebula.jpg';
 import { Starfield } from './Starfield';
 import { DynamicRing } from './DynamicRing';
 import { Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import { LegalModal, type LegalTab } from './LegalModal';
 
 type AuthMode = 'login' | 'register';
 
 const SHOWCASE_PHRASES = [
   {
-    title: "Acompanhamento ao vivo,",
-    highlight: "o seu músico.",
-    desc: "O Requiem ouve sua execução em tempo real, prevê a harmonia e orquestra arranjos adaptativos para acompanhar a sua arte.",
-    badge: "MOTOR VIVO",
+    title: "Live accompaniment,",
+    highlight: "your own musician.",
+    desc: "Requiem listens to your performance in real time, predicts harmony, and orchestrates adaptive arrangements to accompany your art.",
+    badge: "LIVE ENGINE",
   },
   {
-    title: "Harmonia que respira",
-    highlight: "no seu tempo.",
-    desc: "Detecção polifônica instantânea com condução de vozes avançada alimentada por inteligência musical.",
+    title: "Harmony that breathes",
+    highlight: "in your time.",
+    desc: "Instant polyphonic detection with advanced voice leading powered by musical intelligence.",
     badge: "HARMONY ENGINE",
   },
   {
-    title: "Da partitura clássica",
-    highlight: "ao improviso livre.",
-    desc: "Toque com Score Follower preciso ou explore novas tonalidades e progressões espontâneas sem amarras.",
+    title: "From classical score",
+    highlight: "to free improvisation.",
+    desc: "Play with a precise Score Follower or explore new tonalities and spontaneous progressions without limits.",
     badge: "SCORE FOLLOWER",
   },
 ];
@@ -37,6 +38,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<LegalTab | null>(null);
 
   // Animação suave e orgânica para o anel no showcase
   const [ambientFreq, setAmbientFreq] = useState(340);
@@ -85,7 +87,7 @@ export function LoginPage() {
         await register(email, name, password);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erro ao processar autenticação');
+      setError(err instanceof Error ? err.message : 'Failed to process authentication');
     } finally {
       setIsLoading(false);
     }
@@ -151,12 +153,12 @@ export function LoginPage() {
         <div className="w-full max-w-sm mx-auto my-auto py-2">
           <div className="mb-4 sm:mb-5">
             <h1 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight">
-              {mode === 'login' ? 'Entrar na conta' : 'Criar nova conta'}
+              {mode === 'login' ? 'Sign in to your account' : 'Create new account'}
             </h1>
             <p className="text-xs sm:text-sm text-white/40 mt-1 font-light">
               {mode === 'login'
-                ? 'Insira seus dados para continuar compondo'
-                : 'Junte-se à orquestra viva e comece hoje'}
+                ? 'Enter your details to continue composing'
+                : 'Join the living orchestra and get started today'}
             </p>
           </div>
 
@@ -167,14 +169,14 @@ export function LoginPage() {
                   htmlFor="auth-name"
                   className="block text-[11px] font-medium text-white/50 tracking-wider uppercase"
                 >
-                  Nome completo
+                  Full name
                 </label>
                 <input
                   id="auth-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Seu nome"
+                  placeholder="Your name"
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder-white/20 bg-[#121317]/80 hover:bg-[#15171d]/90 focus:bg-[#16181f] border border-white/[0.08] focus:border-white/35 outline-none transition-all duration-200 focus:ring-1 focus:ring-white/20"
                 />
@@ -193,7 +195,7 @@ export function LoginPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="seu@email.com"
+                placeholder="you@email.com"
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder-white/20 bg-[#121317]/80 hover:bg-[#15171d]/90 focus:bg-[#16181f] border border-white/[0.08] focus:border-white/35 outline-none transition-all duration-200 focus:ring-1 focus:ring-white/20"
               />
@@ -204,7 +206,7 @@ export function LoginPage() {
                 htmlFor="auth-password"
                 className="block text-[11px] font-medium text-white/50 tracking-wider uppercase"
               >
-                Senha
+                Password
               </label>
               <div className="relative">
                 <input
@@ -212,7 +214,7 @@ export function LoginPage() {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'register' ? 'Mínimo 6 caracteres' : '••••••••'}
+                  placeholder={mode === 'register' ? 'At least 6 characters' : '••••••••'}
                   required
                   className="w-full px-3.5 py-2.5 pr-11 rounded-xl text-sm text-white placeholder-white/20 bg-[#121317]/80 hover:bg-[#15171d]/90 focus:bg-[#16181f] border border-white/[0.08] focus:border-white/35 outline-none transition-all duration-200 focus:ring-1 focus:ring-white/20"
                 />
@@ -222,7 +224,7 @@ export function LoginPage() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   tabIndex={-1}
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/35 hover:text-white/80 transition-colors p-1"
-                  aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -247,25 +249,33 @@ export function LoginPage() {
               {isLoading ? (
                 <span className="flex items-center justify-center gap-2">
                   <Loader2 className="animate-spin w-4 h-4" />
-                  {mode === 'login' ? 'Entrando...' : 'Criando conta...'}
+                  {mode === 'login' ? 'Signing in...' : 'Creating account...'}
                 </span>
               ) : mode === 'login' ? (
-                'Continuar com email'
+                'Continue with email'
               ) : (
-                'Criar conta'
+                'Create account'
               )}
             </button>
 
             {/* Termos e Condições */}
             <p className="text-[10px] sm:text-[11px] text-white/35 text-center leading-relaxed pt-1">
-              Ao continuar, você concorda com nossos{' '}
-              <span className="text-white/50 hover:text-white cursor-pointer underline transition-colors">
-                Termos de Serviço
-              </span>{' '}
-              e{' '}
-              <span className="text-white/50 hover:text-white cursor-pointer underline transition-colors">
-                Política de Privacidade
-              </span>
+              By continuing, you agree to our{' '}
+              <button
+                type="button"
+                onClick={() => setLegalModalTab('terms')}
+                className="text-white/55 hover:text-white cursor-pointer underline transition-colors"
+              >
+                Terms of Service
+              </button>{' '}
+              and{' '}
+              <button
+                type="button"
+                onClick={() => setLegalModalTab('privacy')}
+                className="text-white/55 hover:text-white cursor-pointer underline transition-colors"
+              >
+                Privacy Policy
+              </button>
               .
             </p>
           </form>
@@ -275,7 +285,7 @@ export function LoginPage() {
         <div className="w-full max-w-sm mx-auto pt-1">
           <div className="flex items-center justify-between p-2.5 px-4 rounded-2xl bg-white/[0.03] border border-white/[0.07] backdrop-blur-md">
             <span className="text-xs text-white/50 font-normal">
-              {mode === 'login' ? 'Ainda não possui uma conta?' : 'Já possui uma conta?'}
+              {mode === 'login' ? "Don't have an account yet?" : 'Already have an account?'}
             </span>
             <button
               id="switch-auth-mode-btn"
@@ -283,7 +293,7 @@ export function LoginPage() {
               onClick={switchMode}
               className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white/90 bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
             >
-              {mode === 'login' ? 'Criar conta' : 'Entrar'}
+              {mode === 'login' ? 'Create account' : 'Sign in'}
             </button>
           </div>
         </div>
@@ -363,8 +373,8 @@ export function LoginPage() {
           <div className="absolute top-[262px] left-[336px] z-[3] pointer-events-none text-[9px] font-mono text-white/50 tracking-wider leading-relaxed hidden xl:block">
             <div>requiem: live engine</div>
             <div>status: 100%</div>
-            <div>latência: 12ms</div>
-            <div>modo: neural-lstm</div>
+            <div>latency: 12ms</div>
+            <div>mode: neural-lstm</div>
           </div>
 
           {/* ----------------------------------------------------
@@ -422,7 +432,7 @@ export function LoginPage() {
                       ? 'w-6 bg-white'
                       : 'w-2 bg-white/20 hover:bg-white/40'
                   }`}
-                  aria-label={`Ver destaque ${idx + 1}`}
+                  aria-label={`View highlight ${idx + 1}`}
                 />
               ))}
             </div>
@@ -435,6 +445,14 @@ export function LoginPage() {
           </div>
         </div>
       </section>
+
+      {legalModalTab && (
+        <LegalModal
+          activeTab={legalModalTab}
+          onTabChange={setLegalModalTab}
+          onClose={() => setLegalModalTab(null)}
+        />
+      )}
     </div>
   );
 }

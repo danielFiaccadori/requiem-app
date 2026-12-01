@@ -26,11 +26,11 @@ async function apiFetch<T>(
     try {
       data = JSON.parse(text);
     } catch {
-      if (!res.ok) throw new Error(`Erro ${res.status}: ${res.statusText}`);
+      if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
     }
   }
 
-  if (!res.ok) throw new Error(data?.error || data?.message || `Erro ${res.status}`);
+  if (!res.ok) throw new Error(data?.error || data?.message || `Error ${res.status}`);
   return data as T;
 }
 

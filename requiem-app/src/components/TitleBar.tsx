@@ -98,8 +98,8 @@ export function TitleBar({ variant }: TitleBarProps) {
         <button
           type="button"
           onClick={handleMinimize}
-          aria-label="Minimizar"
-          title="Minimizar"
+          aria-label="Minimize"
+          title="Minimize"
           className="h-full w-11 flex items-center justify-center text-white/55 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
         >
           <Minus className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -108,8 +108,8 @@ export function TitleBar({ variant }: TitleBarProps) {
         <button
           type="button"
           onClick={handleToggleMaximize}
-          aria-label={isMaximized ? 'Restaurar' : 'Maximizar'}
-          title={isMaximized ? 'Restaurar' : 'Maximizar'}
+          aria-label={isMaximized ? 'Restore' : 'Maximize'}
+          title={isMaximized ? 'Restore' : 'Maximize'}
           className="h-full w-11 flex items-center justify-center text-white/55 hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer"
         >
           {isMaximized ? (
@@ -125,8 +125,8 @@ export function TitleBar({ variant }: TitleBarProps) {
         <button
           type="button"
           onClick={handleClose}
-          aria-label="Fechar"
-          title="Fechar"
+          aria-label="Close"
+          title="Close"
           className="h-full w-11 flex items-center justify-center text-white/55 hover:text-white hover:bg-red-600/85 transition-colors cursor-pointer"
         >
           <X className="w-3.5 h-3.5" strokeWidth={1.75} />

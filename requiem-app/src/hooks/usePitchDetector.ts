@@ -149,8 +149,8 @@ function autoCorrelate(buffer: Float32Array, sampleRate: number): number {
 
   const freq = sampleRate / maxLag;
 
-  // Filtro: ignorar frequências absurdas (abaixo de C3 ou muito altas)
-  if (freq < 130 || freq > 2000) return 0;
+  // Filtro: ignorar frequências absurdas (abaixo de E2 ~80Hz ou muito altas)
+  if (freq < 80 || freq > 2000) return 0;
   return freq;
 }
 
@@ -265,7 +265,7 @@ export function usePitchDetector(): UsePitchDetectorReturn {
       if (yinDetectorRef.current) {
         try {
           const detected = yinDetectorRef.current(buffer);
-          if (detected !== null && isFinite(detected) && detected >= 130 && detected <= 2800) {
+          if (detected !== null && isFinite(detected) && detected >= 80 && detected <= 2800) {
             freq = detected;
           }
         } catch {

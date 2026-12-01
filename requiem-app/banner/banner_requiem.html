@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Requiem — Banner 90x120</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Inter:wght@300;400;500;600;700&display=block" rel="stylesheet">
+<style>
+  @page { size: 900mm 1200mm; margin: 0; }
+  :root {
+    --ink: #0d0d0f;        /* laca de piano */
+    --ink-2: #1b1b1f;
+    --graphite: #3a3a40;
+    --muted: #6b6b72;
+    --hair: #e4e0d6;       /* marfim acinzentado */
+    --ivory: #f8f6f0;
+    --gold: #b38b3a;
+    --gold-lt: #d6b56c;
+    --gold-dk: #8a6a26;
+    --serif: "Cormorant Garamond", "Garamond", Georgia, serif;
+    --sans: "Inter", "Segoe UI", Arial, sans-serif;
+    --pad: 34mm;
+    --gap: 20mm;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 900mm; height: 1200mm; background: #fff; }
+  body {
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    font-family: var(--sans); color: var(--ink-2);
+    font-size: 24.5pt; line-height: 1.44; font-variant-numeric: lining-nums;
+    overflow: hidden;
+  }
+  .poster {
+    width: 900mm; height: 1200mm; position: relative;
+    display: flex; flex-direction: column;
+  }
+  /* filete dourado de borda (como o friso de um piano de cauda) */
+  .poster::before {
+    content: ""; position: absolute; inset: 12mm;
+    border: 0.6mm solid var(--gold); pointer-events: none; z-index: 5;
+  }
+  .poster::after {
+    content: ""; position: absolute; inset: 15mm;
+    border: 0.25mm solid var(--gold-lt); pointer-events: none; z-index: 5; opacity: .7;
+  }
+
+  /* ---------------- HEADER ---------------- */
+  header { padding: 30mm var(--pad) 0; }
+  .top {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18mm;
+    padding-bottom: 12mm; border-bottom: 0.5mm solid var(--ink);
+  }
+  .top img { height: 66mm; display: block; }
+  .top .sep { height: 46mm; width: 0.5mm; background: var(--gold); justify-self: center; }
+  .top .meta { text-align: right; font-family: var(--sans); }
+  .top .meta .k { font-size: 16pt; letter-spacing: .38em; text-transform: uppercase; color: var(--gold-dk); font-weight: 600; }
+  .top .meta .v { font-size: 25pt; font-weight: 500; color: var(--ink); margin-top: 2mm; letter-spacing: .02em; }
+  .top .meta .v2 { font-family: var(--serif); font-style: italic; font-size: 26pt; color: var(--graphite); }
+  .top .mid { font-family: var(--serif); font-style: italic; font-size: 24pt; color: var(--muted); line-height: 1.25; }
+  .top .mid b { font-style: normal; font-weight: 600; color: var(--ink); letter-spacing: .3em; font-family: var(--sans); font-size: 14pt; display:block; margin-bottom: 2mm; text-transform: uppercase;}
+
+  .title { text-align: center; padding: 10mm 0 7mm; }
+  .wordmark {
+    font-family: var(--serif); font-weight: 500; font-size: 128pt; line-height: .95;
+    letter-spacing: .32em; color: var(--ink); padding-left: .32em;
+  }
+  .wordmark .o {
+    display: inline-block; width: .62em; height: .62em; border-radius: 50%;
+    border: .085em solid var(--gold); vertical-align: .05em; margin: 0 .02em;
+  }
+  .subtitle {
+    font-family: var(--serif); font-weight: 600; font-size: 41pt; line-height: 1.12;
+    color: var(--ink); max-width: 780mm; margin: 6mm auto 0; text-transform: uppercase; letter-spacing: .035em;
+  }
+  .rule { display: flex; align-items: center; gap: 6mm; justify-content: center; margin: 6mm auto 5mm; width: 520mm; }
+  .rule i { flex: 1; height: 0.4mm; background: var(--gold); }
+  .rule em { font-family: var(--serif); font-style: italic; color: var(--gold-dk); font-size: 22pt; letter-spacing: .12em; white-space: nowrap; }
+  .authors { font-size: 24pt; color: var(--ink); font-weight: 500; letter-spacing: .02em; }
+  .authors span { color: var(--gold); padding: 0 5mm; }
+  .advisor { font-family: var(--serif); font-size: 26pt; color: var(--graphite); margin-top: 2mm; }
+  .advisor b { font-family: var(--sans); font-weight: 600; font-size: 15pt; letter-spacing: .3em; text-transform: uppercase; color: var(--gold-dk); margin-right: 4mm; }
+
+  /* ---------------- BODY ---------------- */
+  .r1 { font-size: 24.5pt; line-height: 1.44; }
+  .r1 .lead { font-size: 28.5pt; }
+  .res-grid { display: flex !important; flex-direction: column; gap: 8mm !important; } .res-grid .metrics { flex: 1; } .res-grid .kpis { flex: 0 0 auto; }
+  .instr { margin: 6mm 0 0; flex: 1; display: flex; flex-direction: column; }
+  .instr .ttl { font-family: var(--serif); font-style: italic; font-size: 25pt; color: var(--gold-dk); border-bottom: 0.4mm solid var(--gold); padding-bottom: 2mm; margin-bottom: 2mm; }
+  .instr .ttl small { font-family: var(--sans); font-style: normal; font-size: 13pt; letter-spacing: .35em; color: var(--muted); margin-left: 3mm; text-transform: uppercase; }
+  .instr ul { list-style: none; flex: 1; display: flex; flex-direction: column; justify-content: space-around; }
+  .instr li { display: flex; align-items: baseline; gap: 3mm; font-size: 19pt; padding: 0.6mm 0; }
+  .instr li b { font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .instr li i { flex: 1; border-bottom: 0.5mm dotted #b9b3a5; transform: translateY(-1.5mm); }
+  .instr li span { font-family: var(--serif); font-style: italic; font-size: 1.15em; color: var(--graphite); white-space: nowrap; }
+  .concl .quote { margin-top: 6mm !important; }
+  main {
+    flex: 1; padding: 0 var(--pad); display: grid;
+    grid-template-columns: 1fr 1fr 1fr; gap: 12mm var(--gap);
+    grid-template-rows: auto auto 1fr;
+  }
+  section { display: flex; flex-direction: column; }
+  .h { margin-bottom: 5mm; }
+  .h .mov { font-family: var(--serif); font-style: italic; font-size: 25pt; color: var(--gold-dk); line-height: 1; letter-spacing: .04em; }
+  .h .mov small { font-family: var(--sans); font-style: normal; font-size: 13pt; letter-spacing: .35em; color: var(--muted); margin-left: 4mm; text-transform: uppercase; }
+  .h h2 {
+    font-family: var(--sans); font-weight: 700; font-size: 29pt; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--ink); padding-bottom: 3mm; border-bottom: 0.45mm solid var(--ink); margin-top: 2mm;
+    display: flex; align-items: baseline; gap: 5mm;
+  }
+  .h h2 .n { font-family: var(--serif); color: var(--gold); font-weight: 600; font-size: 34pt; letter-spacing: 0; }
+  p { text-align: justify; hyphens: auto; }
+  p + p { margin-top: 4mm; }
+  em.t { font-family: var(--serif); font-style: italic; font-size: 1.12em; color: var(--ink); }
+  b.g { color: var(--gold-dk); font-weight: 600; }
+
+  ul.obj { list-style: none; display: flex; flex-direction: column; gap: 4.5mm; }
+  ul.obj li { position: relative; padding-left: 12mm; text-align: justify; hyphens: auto; }
+  ul.obj li::before {
+    content: ""; position: absolute; left: 0; top: .45em; width: 5mm; height: 5mm;
+    border: 0.5mm solid var(--gold); transform: rotate(45deg);
+  }
+  .lead { font-family: var(--serif); font-size: 27pt; line-height: 1.28; color: var(--ink); margin-bottom: 5mm; text-align: left; }
+
+  /* ---------- painel do DynamicRing (o "verniz negro") ---------- */
+  .stage {
+    background: var(--ink); color: #f3efe6; position: relative; overflow: hidden;
+    display: flex; flex-direction: column; padding: 11mm 11mm 10mm;
+  }
+  .stage::before { content: ""; position: absolute; inset: 4mm; border: 0.3mm solid rgba(214,181,108,.55); pointer-events: none; z-index: 30; }
+  .stage .h .mov { color: var(--gold-lt); }
+  .stage .h .mov small { color: #9a968c; }
+  .stage .h h2 { color: #fff; border-color: var(--gold); }
+  .ring-box { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; min-height: 130mm; }
+  .ring-scale { width: 256px; height: 256px; position: relative; transform: scale(1.85); }
+  .ring { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .layer { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .blob { position: absolute; mix-blend-mode: screen; }
+  .note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20;
+    font-family: var(--sans); font-weight: 300; color: rgba(255,255,255,.96); font-size: 60px; letter-spacing: -0.05em; }
+  .note sup { font-size: 30px; color: rgba(255,255,255,.6); font-weight: 500; margin-left: 4px; vertical-align: baseline; }
+  .stage .cap { font-size: 17.5pt; line-height: 1.38; color: #d9d4c8; text-align: justify; position: relative; z-index: 31; }
+  .stage .cap b { color: var(--gold-lt); font-weight: 600; }
+  .states { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; margin: 6mm 0 6mm; position: relative; z-index: 31; }
+  .state { border-top: 0.35mm solid rgba(214,181,108,.6); padding-top: 3mm; font-size: 15pt; color: #cfc9bc; line-height: 1.25; }
+  .state i { display: inline-block; width: 6mm; height: 6mm; border-radius: 50%; margin-right: 3mm; vertical-align: -0.8mm; }
+  .state b { display: block; color: #fff; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; font-size: 13pt; margin-bottom: 1mm; }
+
+  /* ---------- tabela de métodos ---------- */
+  .full { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; }
+  .pipe thead th {
+    background: var(--ink); color: #fff; font-weight: 600; font-size: 16pt; letter-spacing: .25em; text-transform: uppercase;
+    padding: 4.5mm 5mm; text-align: left; border-bottom: 0.8mm solid var(--gold);
+  }
+  .pipe thead th:last-child, .pipe td.lat { text-align: right; }
+  .pipe td { padding: 3.6mm 5mm; font-size: 19.5pt; line-height: 1.32; border-bottom: 0.3mm solid var(--hair); vertical-align: middle; }
+  .pipe tr:nth-child(even) td { background: var(--ivory); }
+  .pipe td.st { font-family: var(--serif); font-size: 40pt; color: var(--gold); font-weight: 600; width: 34mm; line-height: 1; text-align: center; }
+  .pipe td.md { font-weight: 700; color: var(--ink); width: 150mm; letter-spacing: .02em; font-size: 20.5pt; }
+  .pipe td.lat { font-family: var(--serif); font-weight: 700; font-size: 30pt; color: var(--ink); width: 70mm; white-space: nowrap; }
+  .pipe td.lat small { font-family: var(--sans); font-size: 14pt; color: var(--gold-dk); font-weight: 600; margin-left: 1mm; }
+  .pipe tbody tr:last-child td { border-bottom: 0.6mm solid var(--ink); }
+  .pipe tfoot td { padding: 4mm 5mm 0; font-size: 16pt; color: var(--muted); font-style: italic; font-family: var(--serif); font-size: 21pt; }
+  .pipe tfoot td b { font-style: normal; color: var(--gold-dk); }
+
+  /* ---------- resultados ---------- */
+  .res { grid-column: 1 / 3; }
+  .res-grid { display: grid; grid-template-columns: 1fr; gap: 6mm; flex: 1; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 0.5mm solid var(--ink); border-bottom: 0.5mm solid var(--ink); }
+  .kpi { padding: 9mm 6mm; text-align: center; border-right: 0.3mm solid var(--hair); }
+  .kpi:last-child { border-right: 0; }
+  .kpi .big { font-family: var(--serif); font-weight: 600; font-size: 68pt; color: var(--ink); line-height: 1; }
+  .kpi .big small { font-size: .5em; color: var(--gold-dk); }
+  .kpi .lbl { font-size: 14pt; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); margin-top: 2mm; font-weight: 600; }
+  .metrics thead th { font-size: 14.5pt; letter-spacing: .22em; text-transform: uppercase; color: var(--gold-dk); text-align: left; padding: 0 4mm 3mm; border-bottom: 0.5mm solid var(--ink); font-weight: 700; }
+  .metrics td { padding: 3.4mm 4mm; font-size: 19.5pt; line-height: 1.3; border-bottom: 0.3mm solid var(--hair); vertical-align: middle; }
+  .metrics td:first-child { font-weight: 700; color: var(--ink); width: 31%; }
+  .metrics td:nth-child(2) { color: var(--graphite); width: 29%; }
+  .metrics tr:last-child td { border-bottom: 0.5mm solid var(--ink); }
+  .m { font-family: var(--serif); font-style: italic; font-size: 1.12em; white-space: nowrap; }
+
+  .concl { }
+  .concl .quote {
+    margin-top: auto; padding: 8mm 9mm; background: var(--ink); color: #f1ece1;
+    font-family: var(--serif); font-style: italic; font-size: 27pt; line-height: 1.22; position: relative;
+    border-left: 1.6mm solid var(--gold);
+  }
+  .concl .quote b { color: var(--gold-lt); font-style: normal; font-weight: 600; }
+
+  /* ---------------- FOOTER (referências) ---------------- */
+  footer {
+    margin: 12mm 0 0; background: var(--ink); color: #e9e4d8;
+    padding: 11mm calc(var(--pad) + 2mm) 22mm;
+    position: relative;
+  }
+  footer::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1.2mm; background: var(--gold); }
+  footer .h { margin-bottom: 4mm; }
+  footer .h .mov { color: var(--gold-lt); }
+  footer .h .mov small { color: #9a968c; }
+  footer .h h2 { color: #fff; border-color: var(--gold); }
+  footer ol { columns: 2; column-gap: 20mm; list-style: none; counter-reset: r; }
+  footer li { counter-increment: r; break-inside: avoid; position: relative; padding-left: 12mm; font-size: 17pt; line-height: 1.32; margin-bottom: 2.2mm; color: #d8d2c4; }
+  footer li::before { content: counter(r, decimal-leading-zero); position: absolute; left: 0; top: -0.6mm; font-family: var(--serif); color: var(--gold-lt); font-weight: 600; font-size: 20pt; }
+  footer li em { font-family: var(--serif); font-size: 1.1em; color: #fff; }
+  footer .sign { display: flex; justify-content: space-between; align-items: center; margin-top: 4mm; padding-top: 4mm; border-top: 0.3mm solid rgba(214,181,108,.5); font-size: 14pt; letter-spacing: .3em; text-transform: uppercase; color: #a8a295; }
+  footer .sign b { color: var(--gold-lt); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="poster">
+
+  <header>
+    <div class="top">
+      <img src="unifran-logo.png" alt="UNIFRAN — Universidade de Franca">
+      <div class="mid">
+        <b>Trabalho de Conclusão de Curso</b>
+        Bacharelado em Ciência da Computação
+      </div>
+      <div class="meta">
+        <div class="k">Opus · 2026</div>
+        <div class="v">Universidade de Franca</div>
+        <div class="v2">Franca · São Paulo · Brasil</div>
+      </div>
+    </div>
+
+    <div class="title">
+      <div class="wordmark">REQUIEM</div>
+      <div class="subtitle">Sistema Inteligente de Acompanhamento Musical Adaptativo em Tempo Real Baseado em Redes Neurais LSTM e Modelos Ocultos de Markov</div>
+      <div class="rule"><i></i><em>a tempo · rubato · cantabile</em><i></i></div>
+      <div class="authors">Daniel Simões Fiacadori Borborema<span>◆</span>Kaíque Freire dos Santos</div>
+      <div class="advisor"><b>Orientador</b>Prof. Dr. Fabiano Magrin da Costa Vieira</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. INTRODUÇÃO -->
+    <section class="r1">
+      <div class="h"><div class="mov">Prelúdio <small>I</small></div><h2><span class="n">1</span>Introdução</h2></div>
+      <p>Na performance musical ao vivo, cantores e instrumentistas solistas (como violinistas e flautistas) frequentemente necessitam de um pianista acompanhador (correpetidor) capaz de responder às suas variações expressivas de andamento (<em class="t">rubato</em>), pausas respiratórias e dinâmica. Contudo, faixas pré-gravadas (<em class="t">backing tracks</em>) impõem um metrônomo mecânico inflexível, enquanto DAWs tradicionais exigem atenção visual densa e manipulação manual incompatível com a execução em palco. Já sistemas generativos puramente probabilísticos sofrem com alucinações harmônicas diante do vibrato real de voz ou cordas.</p>
+      <p>Nesse cenário, o <b class="g">Requiem</b> propõe um acompanhador musical inteligente executado 100% no cliente (<em class="t">Client-Side AI</em>), combinando rastreamento estocástico de partitura (<em class="t">Score Following</em>) e harmonização neural em tempo real com resposta visual bio-reativa de baixa distração.</p>
+    </section>
+
+    <!-- 2. OBJETIVOS -->
+    <section class="r1">
+      <div class="h"><div class="mov">Tema <small>II</small></div><h2><span class="n">2</span>Objetivos</h2></div>
+      <p class="lead">Projetar, implementar e validar o Requiem (Web e Desktop Tauri) como pianista acompanhador virtual adaptativo, em arquitetura dual: <em>Modo Guiado por Partitura MIDI</em> e <em>Modo de Improviso Livre</em>.</p>
+      <ul class="obj">
+        <li>Estimar a frequência fundamental (<span class="m">f₀</span>) via algoritmo YIN com filtro de mediana de 7 quadros, suprimindo vibrato (<span class="m">±30–60 cents</span>) e detectando <em class="t">onsets</em>;</li>
+        <li>Desconstruir arquivos MIDI via <em class="t">Sustained Skyline</em>, <em class="t">template matching</em> métrico e gramática harmônica Markoviana (<em class="t">ScoreBuilder</em>);</li>
+        <li>Rastrear posição e andamento do solista via HMM Forward com janela gaussiana e histerese de salto (<em class="t">ScoreFollower</em>);</li>
+        <li>Executar o <em class="t">forward pass</em> da LSTM (Corais de J. S. Bach) em TypeScript puro, com <em class="t">VoiceLeading</em> e API Spring Boot / PostgreSQL JSONB.</li>
+      </ul>
+    </section>
+
+    <!-- DYNAMIC RING -->
+    <section class="stage">
+      <div class="h"><div class="mov">Cadenza <small>Interface de Palco</small></div><h2>DynamicRing</h2></div>
+      <div class="ring-box">
+        <div class="ring-scale"><div class="ring" id="ring"></div></div>
+      </div>
+      <div class="states">
+        <div class="state"><b><i style="background:hsl(160,70%,52%)"></i>Tracking</b>Sincronizado ao trecho</div>
+        <div class="state"><b><i style="background:hsl(42,80%,58%)"></i>Seeking</b>Pausa · buscando trecho</div>
+        <div class="state"><b><i style="background:hsl(210,70%,60%)"></i>Waiting</b>Aguardando áudio</div>
+      </div>
+      <p class="cap">Anel <b>semafórico</b> bio-reativo: o raio, o desfoque e a velocidade orbital respondem à <b>intensidade</b> do solista, enquanto o matiz sinaliza o estado do <em>ScoreFollower</em> — leitura periférica, sem desviar o olhar da partitura.</p>
+    </section>
+
+    <!-- 3. MÉTODOS -->
+    <section class="full">
+      <div class="h"><div class="mov">Desenvolvimento <small>III</small></div><h2><span class="n">3</span>Métodos — Pipeline de Processamento</h2></div>
+      <table class="pipe">
+        <thead><tr><th style="text-align:center">Nº</th><th>Módulo</th><th>Especificação Técnica e Algoritmos</th><th>Latência</th></tr></thead>
+        <tbody>
+          <tr><td class="st">01</td><td class="md">Captura &amp; DSP</td><td>Microfone (Web Audio), buffer de 2048 amostras, YIN + Autocorrelação, Mediana 7 frames (anula vibrato <span class="m">±60c</span>)</td><td class="lat">1,8<small>ms</small></td></tr>
+          <tr><td class="st">02</td><td class="md">Análise Tonal / MIDI</td><td>Krumhansl-Schmuckler (Pearson, 24 perfis), ScoreBuilder (.mid): Sustained Skyline, N-Grams &amp; Templates</td><td class="lat">18,5<small>ms</small></td></tr>
+          <tr><td class="st">03</td><td class="md">Score Follower</td><td>HMM Online (Forward), Distribuição Log-Normal, Janela Gaussiana <span class="m">±1,5c</span>, Histerese (3 hits), Volante Adaptativo</td><td class="lat">0,4<small>ms</small></td></tr>
+          <tr><td class="st">04</td><td class="md">Motor LSTM (JSB)</td><td>Treino: Corais de Bach, Embedding + LSTM (128→64), Chroma Melódico (12d), Forward Pass TS Puro, Scale Mask + Acústica</td><td class="lat">14,2<small>ms</small></td></tr>
+          <tr><td class="st">05</td><td class="md">Vozes &amp; Síntese</td><td>VoiceLeading (2 mãos), Baixo MIDI 36–47, Mão Direita MIDI 52–76, Salamander Grand, Pedal Sincopado 0,45 s</td><td class="lat">0,1<small>ms</small></td></tr>
+          <tr><td class="st">06</td><td class="md">Palco &amp; Cloud API</td><td>Loop Reativo 30 ms, DynamicRing Semafórico, Spring Boot 3 + JWT, PostgreSQL 16 JSONB, Loja de Presets (API)</td><td class="lat">30,0<small>ms</small></td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 4. RESULTADOS -->
+    <section class="res">
+      <div class="h"><div class="mov">Recapitulação <small>IV</small></div><h2><span class="n">4</span>Resultados e Discussão</h2></div>
+      <div class="res-grid">
+        <p>Os ensaios empíricos comprovaram a eficácia da arquitetura neuro-simbólica executada integralmente no cliente. Na matriz de transição harmônica, a fusão entre as probabilidades da LSTM (corais de J. S. Bach) e a matriz empírica extraída de arquivos MIDI pelo <em class="t">ScoreBuilder</em> (persistida em JSONB via API Spring Boot 3 e Loja de Presets) priorizou cadências funcionais autênticas (<span class="m">V7 → I = 0,68</span>; <span class="m">ii → V7 = 0,64</span>) e eliminou choques dissonantes por mascaramento diatônico. No detector acústico, o filtro de mediana de 7 quadros sobre o YIN neutralizou 100% das oscilações de vibrato de <span class="m">±56 cents</span> e transientes de arco, mantendo a nota A4 estável. O <em class="t">ScoreFollower</em> manteve sincronismo contínuo com volante adaptativo e exigiu 3 confirmações consecutivas (histerese <em class="t">Hold &amp; Listen</em>) antes de saltar entre estrofes e refrões. O ciclo reativo completo operou em 30,0 ms (LSTM 14,2 ms; HMM 0,4 ms; <em class="t">VoiceLeading</em> 0,1 ms), abaixo do limiar psicoacústico de 35 ms, aliado à síntese do Salamander Grand Piano com pedal sincopado e ao anel semafórico <em class="t">DynamicRing</em>.</p>
+        <div class="kpis">
+          <div class="kpi"><div class="big">0,68</div><div class="lbl">P( I | V7 )</div></div>
+          <div class="kpi"><div class="big">100<small>%</small></div><div class="lbl">Vibrato suprimido</div></div>
+          <div class="kpi"><div class="big">30,0<small>ms</small></div><div class="lbl">Ciclo · limiar 35 ms</div></div>
+        </div>
+        <table class="metrics">
+          <thead><tr><th>Métrica Avaliada</th><th>Parâmetro / Módulo</th><th>Resultado Empírico</th></tr></thead>
+          <tbody>
+            <tr><td>Cadências Funcionais (Markov/LSTM)</td><td>Transições V7 → I e ii → V7</td><td><span class="m">P(I | V7) = 0,68</span> · <span class="m">P(V7 | ii) = 0,64</span> · mascaramento diatônico ativo</td></tr>
+            <tr><td>Estabilização de Pitch (usePitchDetector)</td><td>YIN + Mediana 7 frames sob vibrato ±56c</td><td>100% de supressão de trocas falsas (G#4/A#4); nota A4 (MIDI 69) estável</td></tr>
+            <tr><td>Desempenho Client-Side vs. Limiar</td><td>Ciclo reativo total vs. limiar psicoacústico</td><td>30,0 ms medidos (abaixo do limiar crítico de 35,0 ms)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. CONCLUSÕES -->
+    <section class="concl">
+      <div class="h"><div class="mov">Coda <small>V</small></div><h2><span class="n">5</span>Conclusões</h2></div>
+      <p>O Requiem demonstrou ser plenamente viável executar um acompanhador musical inteligente em tempo real diretamente no dispositivo do usuário (<em class="t">Client-Side AI</em>), garantindo latência imperceptível (<span class="m">&lt; 35 ms</span>), privacidade absoluta do sinal do microfone em conformidade com a LGPD e custo residual de infraestrutura.</p>
+      <p>A integração entre YIN com filtro de mediana, <em class="t">Score Following</em> via HMM online com histerese, inferência LSTM híbrida, condução de vozes pianística e síntese expressiva com pedal sincopado entrega uma ferramenta artística e pedagógica robusta, complementada pela API Spring Boot 3 com PostgreSQL JSONB para compartilhamento comunitário de presets.</p>
+      <div class="instr">
+        <div class="ttl">Instrumentação <small>Stack</small></div>
+        <ul>
+          <li><b>Web Audio API</b><i></i><span>captura · YIN</span></li>
+          <li><b>TypeScript puro</b><i></i><span>LSTM · HMM</span></li>
+          <li><b>Salamander Grand</b><i></i><span>síntese · pedal</span></li>
+          <li><b>Tauri</b><i></i><span>desktop</span></li>
+          <li><b>Spring Boot 3 + JWT</b><i></i><span>API</span></li>
+          <li><b>PostgreSQL 16</b><i></i><span>JSONB · presets</span></li>
+        </ul>
+      </div>
+      <div class="quote">“Um pianista que <b>escuta</b>, respira e acompanha o solista — não um metrônomo.”</div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="h"><div class="mov">Da Capo <small>VI</small></div><h2><span class="n">6</span>Referências</h2></div>
+    <ol>
+      <li>CUTHBERT, M. S.; ARRIETA, C. music21: A Toolkit for Computer-Aided Musicology and Symbolic Music Data. <em>ISMIR</em>, p. 637–642, 2010.</li>
+      <li>DANNENBERG, R. B. An On-Line Algorithm for Real-Time Accompaniment. <em>ICMC</em>, p. 193–198, 1984.</li>
+      <li>DE CHEVEIGNÉ, A.; KAWAHARA, H. YIN, a Fundamental Frequency Estimator for Speech and Music. <em>JASA</em>, v. 111, n. 4, p. 1917–1930, 2002.</li>
+      <li>HOCHREITER, S.; SCHMIDHUBER, J. Long Short-Term Memory. <em>Neural Computation</em>, v. 9, n. 8, p. 1735–1780, 1997.</li>
+      <li>KRUMHANSL, C. L. <em>Cognitive Foundations of Musical Pitch</em>. New York: Oxford University Press, 2001.</li>
+      <li>MANN, Y. Interactive Music on the Web with Tone.js. <em>Web Audio Conference (WAC)</em>, p. 1–6, 2015.</li>
+      <li>RABINER, L. R. A Tutorial on Hidden Markov Models. <em>Proceedings of the IEEE</em>, v. 77, n. 2, p. 257–286, 1989.</li>
+    </ol>
+    <div class="sign"><span><b>UNIFRAN</b> · Ciência da Computação · 2026</span><span>Requiem · <b>Fine</b></span></div>
+  </footer>
+</div>
+
+<script>
+/* Reprodução estática do componente DynamicRing (src/components/DynamicRing.tsx)
+   Estado: isActive, trackingState = "seeking" (âmbar dourado, hue 42), intensidade 0.55, nota A4 */
+(function () {
+  const ring = document.getElementById('ring');
+  const a = 0.55, hasFreq = true;
+  const baseHue = 38, hueSpread = 0.2;
+  const scale = 1 + a * 0.35;
+  const radiusOffset = 35 + a * 50;
+  const blur = 12 + a * 45;
+  const px = s => s * 4; // tailwind spacing -> px
+  const lights = [
+    { s: 32, h: 0,   m: 1.15, b: "28% 72% 65% 35% / 55% 35% 65% 45%" },
+    { s: 40, h: 55,  m: 0.85, b: "72% 28% 20% 80% / 35% 75% 25% 65%" },
+    { s: 28, h: -40, m: 1.25, b: "22% 78% 80% 20% / 20% 25% 75% 80%" },
+    { s: 48, h: 80,  m: 0.9,  b: "80% 20% 35% 65% / 25% 80% 40% 60%" },
+    { s: 32, h: -65, m: 1.1,  b: "45% 55% 18% 82% / 78% 22% 55% 45%" },
+    { s: 36, h: 35,  m: 0.95, b: "33% 67% 75% 25% / 68% 32% 72% 28%" },
+    { s: 32, h: -85, m: 1.2,  b: "75% 25% 40% 60% / 30% 70% 35% 65%" },
+    { s: 28, h: 60,  m: 0.8,  b: "18% 82% 55% 45% / 42% 58% 78% 22%" },
+  ];
+  const el = (cls, style) => { const d = document.createElement('div'); d.className = cls; Object.assign(d.style, style); return d; };
+
+  // brilho de fundo
+  ring.appendChild(el('layer', { borderRadius: '50%', mixBlendMode: 'screen',
+    backgroundColor: `hsla(${baseHue},75%,40%,${0.05 + a * 0.08})`,
+    filter: `blur(${blur * 1.8}px)`, transform: `scale(${scale * 1.3})` }));
+
+  // camada orbital externa (frame congelado em 24°)
+  const outer = el('layer', { transform: `rotate(24deg) scale(${scale})` });
+  lights.forEach((l, i) => {
+    const ang = i * 360 / lights.length;
+    const hue = (baseHue + l.h * hueSpread + 360) % 360;
+    outer.appendChild(el('blob', { width: px(l.s) + 'px', height: px(l.s) + 'px',
+      backgroundColor: `hsl(${hue},72%,46%)`, filter: `blur(${blur}px)`,
+      opacity: 0.42 + a * 0.3, borderRadius: l.b,
+      transform: `rotate(${ang}deg) translateY(-${radiusOffset * l.m}px) rotate(-${ang / 2}deg) scale(${1 + a * 0.25})` }));
+  });
+  ring.appendChild(outer);
+
+  // camada interna reversa
+  const inner = el('layer', { opacity: .7, transform: `rotate(-38deg) scale(${scale * 0.75})` });
+  lights.slice(0, 5).forEach((l, i) => {
+    const ang = i * 360 / 5;
+    const hue = (baseHue + l.h * 1.5 * hueSpread + 360) % 360;
+    inner.appendChild(el('blob', { width: px(l.s) + 'px', height: px(l.s) + 'px',
+      backgroundColor: `hsl(${hue},76%,38%)`, filter: `blur(${blur * 1.3}px)`,
+      opacity: 0.4 + a * 0.3, borderRadius: l.b,
+      transform: `rotate(${ang + 45}deg) translateY(-${radiusOffset * 0.5 * l.m}px) rotate(${ang}deg) scale(${1 + a * 0.3})` }));
+  });
+  ring.appendChild(inner);
+
+  // micro-partículas
+  for (let i = 0; i < 18; i++) {
+    const p = { angle: i * 20 + (i % 3) * 7 + i * 11, distance: 70 + (i % 5) * 14 + (i % 3) * 8,
+      size: 0.6 + (i % 3) * 0.45, h: ((i * 17) % 60) - 30, br: 0.4 + (i % 3) * 0.25 };
+    const hue = (baseHue + p.h * hueSpread + 360) % 360;
+    const d = (p.distance + radiusOffset * 0.8) * scale * 0.82;
+    const wrap = el('layer', {});
+    wrap.appendChild(el('dot', { position: 'absolute', borderRadius: '50%',
+      width: p.size * 1.6 + 'px', height: p.size * 1.6 + 'px',
+      backgroundColor: `hsl(${hue},85%,75%)`, opacity: Math.min(1, p.br + a * 0.4),
+      boxShadow: `0 0 3px hsla(${hue},90%,75%,.8)`,
+      transform: `rotate(${p.angle}deg) translateY(-${d}px)` }));
+    ring.appendChild(wrap);
+  }
+
+  // brilho neon interno
+  ring.appendChild(el('dummy', { position: 'absolute', inset: '40px', borderRadius: '50%', zIndex: 9,
+    background: `radial-gradient(circle, transparent 50%, hsla(${baseHue},90%,80%,${0.15 + a * 0.25}) 75%, transparent 100%)`,
+    transform: `scale(${scale * 0.9})`, filter: `blur(${3 + a * 4}px)` }));
+
+  // núcleo de absorção
+  ring.appendChild(el('dummy', { position: 'absolute', inset: '48px', borderRadius: '50%', background: '#000', zIndex: 10,
+    transform: `scale(${scale * 0.85})`,
+    boxShadow: `0 0 ${40 + a * 60}px ${15 + a * 40}px rgba(0,0,0,0.95) inset`,
+    filter: `blur(${6 + a * 10}px)` }));
+
+  // nota
+  const n = el('note', { textShadow: `0 0 ${15 + a * 25}px hsla(${baseHue},90%,70%,0.9)`, transform: `scale(${1 + a * 0.08})` });
+  n.innerHTML = 'A<sup>4</sup>';
+  ring.appendChild(n);
+})();
+</script>
+</body>
+</html>

@@ -112,9 +112,9 @@ export default function App() {
 
   const stringEngine = useStringEngine();
   const { 
-    playMIDINote, 
     stopAll, 
     playLiveNotes,
+    setLiveArpeggioParams,
     releaseLive,
     setLiveDynamics
   } = stringEngine;
@@ -236,6 +236,7 @@ export default function App() {
   const lastRightHandVoicingRef = useRef<number[]>([]);
   const lastPlayedBarRef = useRef<number>(-1);
   const lastPitchClassRef = useRef<string | null>(null);
+  const lastNoteKeyRef = useRef<string | null>(null);
   const stableCountRef = useRef<number>(0);
   const firedForCurrentPitchRef = useRef<boolean>(false);
   const lastPlayedChordNameRef = useRef<string | null>(null);
@@ -252,6 +253,14 @@ export default function App() {
   const livePitchClassHistRef = useRef<number[]>(new Array(12).fill(0));
   const lastScheduledBeatRef = useRef<number>(-1);
   const currentSongChordIndexRef = useRef<number>(-1);
+  const melodyProgressInChordRef = useRef<number>(0);
+  const justResumedFromPauseRef = useRef<boolean>(false);
+  const pausedLongEnoughRef = useRef<boolean>(false);
+  const reentryNotesCountRef = useRef<number>(0);
+  const liveTempoScaleRef = useRef<number>(1.0);
+  const lastViolinNoteTimeRef = useRef<number>(0);
+  const violinCadenceRatioRef = useRef<number>(1.0);
+  const smoothArpStepMsRef = useRef<number>(360);
 
   // Registro completo da sessão ao vivo (para salvar compositionData e publicar na Loja)
   const liveSessionStartTimeRef = useRef<number>(0);
@@ -270,6 +279,14 @@ export default function App() {
       livePitchClassHistRef.current = new Array(12).fill(0);
       lastScheduledBeatRef.current = -1;
       currentSongChordIndexRef.current = -1;
+      melodyProgressInChordRef.current = 0;
+      justResumedFromPauseRef.current = false;
+      pausedLongEnoughRef.current = false;
+      reentryNotesCountRef.current = 0;
+      liveTempoScaleRef.current = 1.0;
+      lastViolinNoteTimeRef.current = 0;
+      violinCadenceRatioRef.current = 1.0;
+      smoothArpStepMsRef.current = 360;
       setLiveChord("");
       stopAll();
       setLiveDynamics(1);
@@ -282,6 +299,7 @@ export default function App() {
       lastPlayedBarRef.current = -1;
       setTrackingState("idle");
       lastPitchClassRef.current = null;
+      lastNoteKeyRef.current = null;
       stableCountRef.current = 0;
       firedForCurrentPitchRef.current = false;
       lastPlayedChordNameRef.current = null;
@@ -321,76 +339,164 @@ export default function App() {
         ? Math.min(defaultMeasureDurationMs, songGrammar.typicalChordDurationMs)
         : defaultMeasureDurationMs;
 
-      // Silêncio
+      // Silêncio: durante pausas curtas/medias (0.65s - 4.8s), o pianista permanece no acorde
+      // improvisando suavemente ate voce retomar; apenas apos 4.8s sem som ele faz fade-out.
       if (!noteName || noteName === "") {
         if (lastPlayedChordNameRef.current) {
           if (!silenceStartRef.current) {
             silenceStartRef.current = now;
-          } else if (now - silenceStartRef.current > 650) {
-            stopAll();
-            setLiveChord("");
-            lastPlayedChordNameRef.current = null;
-            lastPitchClassRef.current = null;
-            firedForCurrentPitchRef.current = false;
-            stableCountRef.current = 0;
-            silenceStartRef.current = null;
-            lastChordChangeTimeRef.current = 0;
-            setTrackingState("waiting");
+          } else {
+            const silenceMs = now - silenceStartRef.current;
+            if (silenceMs > 4800) {
+              releaseLive(1.6);
+              scoreFollowerRef.current?.relax();
+              setLiveChord("");
+              lastPlayedChordNameRef.current = null;
+              lastPitchClassRef.current = null;
+              lastNoteKeyRef.current = null;
+              firedForCurrentPitchRef.current = false;
+              stableCountRef.current = 0;
+              silenceStartRef.current = null;
+              lastChordChangeTimeRef.current = 0;
+              melodyProgressInChordRef.current = 0;
+              liveMelodyHistoryRef.current = [];
+              justResumedFromPauseRef.current = true;
+              pausedLongEnoughRef.current = false;
+              reentryNotesCountRef.current = 0;
+              lastViolinNoteTimeRef.current = 0;
+              setTrackingState("waiting");
+            } else if (silenceMs > 650) {
+              if (!pausedLongEnoughRef.current) {
+                pausedLongEnoughRef.current = true;
+                setTrackingState("seeking");
+              }
+              setLiveArpeggioParams(smoothArpStepMsRef.current, liveVelocity, true);
+            }
           }
         }
         return;
       }
       silenceStartRef.current = null;
 
-      if (now - chordCooldownRef.current < 250) return;
+      if (pausedLongEnoughRef.current) {
+        pausedLongEnoughRef.current = false;
+        justResumedFromPauseRef.current = true;
+        reentryNotesCountRef.current = 0;
+        liveMelodyHistoryRef.current = [];
+        lastViolinNoteTimeRef.current = 0;
+        setTrackingState("tracking");
+      }
 
       const pitchClass = noteName.replace(/[0-9-]/g, '');
       if (!pitchClass) return;
 
-      if (pitchClass === lastPitchClassRef.current) {
-        stableCountRef.current++;
-      } else {
-        lastPitchClassRef.current = pitchClass;
-        stableCountRef.current = 1;
-        firedForCurrentPitchRef.current = false;
-
-        try {
-          const midiVal = Tone.Frequency(noteName).toMidi();
-          liveMelodyHistoryRef.current.push(midiVal);
-          if (liveMelodyHistoryRef.current.length > 8) {
-            liveMelodyHistoryRef.current.shift();
-          }
-        } catch (e) {
-          // ignore
-        }
-        return;
-      }
-
-      // Se a nota já disparou e o músico está sustentando, re-trigga o piano suavemente para respiro
-      if (firedForCurrentPitchRef.current) {
-        if (now - lastPianoRetriggerTimeRef.current > 2500) {
-          lastPianoRetriggerTimeRef.current = now;
-          if (lastPlayedChordRef.current && lastPlayedChordRef.current.length > 0) {
-            for (const p of lastPlayedChordRef.current) {
-              playMIDINote(p, 4, 0.55 * liveVelocity);
-            }
-          }
-        }
-        return;
-      }
-
-      if (stableCountRef.current < 2) return;
-
-      // Respeita o ritmo harmônico mínimo para que o acorde respire
-      if (measureDurationMs > 0 && lastChordChangeTimeRef.current > 0) {
-        if (now - lastChordChangeTimeRef.current < measureDurationMs * 0.7) {
-          return;
-        }
-      }
-
       const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
       const midi = NOTE_NAMES.indexOf(pitchClass);
       if (midi === -1) return;
+
+      const latestOnset = pitchDetector.lastOnsetRef.current;
+      const hasNewOnset = Boolean(
+        latestOnset && latestOnset.timestamp > lastProcessedOnsetTimestampRef.current
+      );
+      if (hasNewOnset && latestOnset) {
+        lastProcessedOnsetTimestampRef.current = latestOnset.timestamp;
+      }
+
+      const isMidiMode = Boolean(score && score.chords && score.chords.length > 0);
+      const effectiveDenominator = score?.meter.denominator || preRecordTimeSignature.denominator || 4;
+      const liveMsPerBeat = bpm > 0
+        ? (60000 / bpm) * (4 / effectiveDenominator)
+        : (score?.msPerBeat || 500);
+
+      // Atualiza continuamente a velocidade dinamica do arpejo com base na cadencia e arcada do violino
+      const baseEighthMs = effectiveDenominator === 8 ? liveMsPerBeat : Math.max(240, liveMsPerBeat * 0.5);
+      const holdDurationMs = lastViolinNoteTimeRef.current > 0 ? now - lastViolinNoteTimeRef.current : 0;
+      // Se o violino sustenta uma nota longa (> 1.8s), o arpejo desacelera gradualmente (respiro/rubato)
+      const holdStretch = holdDurationMs > 1800
+        ? Math.min(1.38, 1.0 + ((holdDurationMs - 1800) / 4200) * 0.38)
+        : 1.0;
+      // Arcada mais intensa impulsiona levemente o dedilhado; arcada suave acalma o arpejo
+      const bowSpeedMod = 1.12 - 0.24 * dyn;
+      const targetArpStepMs = Math.min(
+        560,
+        Math.max(170, baseEighthMs * violinCadenceRatioRef.current * holdStretch * bowSpeedMod)
+      );
+      smoothArpStepMsRef.current = 0.76 * smoothArpStepMsRef.current + 0.24 * targetArpStepMs;
+      setLiveArpeggioParams(smoothArpStepMsRef.current, liveVelocity, false);
+
+      // No Modo Livre, diferencia mudanças de oitava (ex: D4 -> D3); no Modo MIDI, mantém por pitchClass
+      const noteKey = isMidiMode ? pitchClass : noteName;
+
+      if (noteKey === lastNoteKeyRef.current) {
+        stableCountRef.current++;
+        // No Modo Livre, se o músico re-atacou a mesma nota (novo onset) após 450ms, trata como novo ataque
+        if (!isMidiMode && hasNewOnset && firedForCurrentPitchRef.current && now - lastChordChangeTimeRef.current >= 450) {
+          firedForCurrentPitchRef.current = false;
+        }
+        // Registra a nota no histórico melódico apenas no instante em que ela confirma estabilidade
+        const confirmThreshold = lastPlayedChordNameRef.current === null ? 2 : 3;
+        if (stableCountRef.current === confirmThreshold) {
+          // Mede o intervalo real entre notas do violino para ajustar a velocidade do arpejo
+          if (lastViolinNoteTimeRef.current > 0) {
+            const ioiMs = now - lastViolinNoteTimeRef.current;
+            let instRatio = 1.0;
+            if (ioiMs < 1050) {
+              // Fraseado rapido no violino -> acelera o arpejo proporcionalmente
+              instRatio = Math.max(0.62, 0.62 + (ioiMs / 1050) * 0.33);
+            } else if (ioiMs <= 2600) {
+              instRatio = 0.95 + ((ioiMs - 1050) / 1550) * 0.25;
+            } else {
+              instRatio = Math.min(1.42, 1.2 + ((ioiMs - 2600) / 3000) * 0.22);
+            }
+            violinCadenceRatioRef.current = 0.5 * violinCadenceRatioRef.current + 0.5 * instRatio;
+          }
+          lastViolinNoteTimeRef.current = now;
+
+          try {
+            const midiVal = pitchDetector.liveMidiRef.current ?? Tone.Frequency(noteName).toMidi();
+            liveMelodyHistoryRef.current.push(midiVal);
+            if (liveMelodyHistoryRef.current.length > 8) {
+              liveMelodyHistoryRef.current.shift();
+            }
+          } catch {
+            // ignore
+          }
+          if (isMidiMode) {
+            melodyProgressInChordRef.current++;
+            if (justResumedFromPauseRef.current) {
+              reentryNotesCountRef.current++;
+            }
+          }
+        }
+      } else {
+        lastPitchClassRef.current = pitchClass;
+        lastNoteKeyRef.current = noteKey;
+        stableCountRef.current = 1;
+        firedForCurrentPitchRef.current = false;
+        return;
+      }
+
+      // Enquanto o músico sustenta a mesma nota, o arpejo continuo ja mantem o piano vivo na velocidade dinamica
+      if (firedForCurrentPitchRef.current) {
+        return;
+      }
+
+      // Se nenhum acorde está soando (início ou após pausa), entra mais rápido (2 leituras ~40ms)
+      // para nunca exibir apenas "D4"/"D3" sem som; durante a música exige 3 leituras (~60ms)
+      const requiredStable = lastPlayedChordNameRef.current === null ? 2 : 3;
+      if (stableCountRef.current < requiredStable) return;
+
+      const minCooldownMs = lastPlayedChordNameRef.current === null ? 0 : (isMidiMode ? 380 : 250);
+      if (now - chordCooldownRef.current < minCooldownMs) return;
+
+      // No modo livre (sem partitura MIDI), respeita um intervalo mínimo equilibrado para o acorde respirar
+      // sem travar notas reais tocadas em sequência após pausa
+      if (!isMidiMode && lastPlayedChordNameRef.current !== null && measureDurationMs > 0 && lastChordChangeTimeRef.current > 0) {
+        const minFreeHarmonicMs = Math.min(600, measureDurationMs * 0.35);
+        if (now - lastChordChangeTimeRef.current < minFreeHarmonicMs) {
+          return;
+        }
+      }
 
       // Alimenta histograma de classes de notas para detecção tonal contínua
       livePitchClassHistRef.current[midi] += 1;
@@ -426,14 +532,68 @@ export default function App() {
         let shouldPlay = false;
 
         if (score && score.chords && score.chords.length > 0) {
-          // ── MODO MIDI: Segue a progressão real da canção alinhada à melodia ──
+          // ── MODO MIDI: Segue a progressão real da canção alinhada à melodia + ScoreFollower HMM ──
           const timeSinceChange = now - lastChordChangeTimeRef.current;
-          const res = determineSongScoreChord(score, currentSongChordIndexRef.current, midi, timeSinceChange);
+          const histLen = liveMelodyHistoryRef.current.length;
+          const currentMidiVal = pitchDetector.liveMidiRef.current ?? (histLen > 0 ? liveMelodyHistoryRef.current[histLen - 1] : null);
+          const previousMidiVal = histLen >= 2 ? liveMelodyHistoryRef.current[histLen - 2] : null;
+          const recentMidis = liveMelodyHistoryRef.current.slice(-4);
+          const recentPcs = recentMidis.map(m => ((Math.round(m) % 12) + 12) % 12);
+
+      // No Modo MIDI, o acompanhador espera estritamente o músico (sem volante de relógio empurrando).
+      const prevChordIdx = currentSongChordIndexRef.current;
+      const res = determineSongScoreChord(
+        score,
+        prevChordIdx,
+        midi,
+        timeSinceChange,
+        {
+          currentMidi: currentMidiVal,
+          previousMidi: previousMidiVal,
+          recentPitchClasses: recentPcs,
+          recentMidis,
+          isNewOnset: true,
+          liveMsPerBeat,
+          justResumedFromPause: justResumedFromPauseRef.current,
+          melodyProgressInChord: melodyProgressInChordRef.current,
+          tempoScale: liveTempoScaleRef.current,
+        }
+      );
+
+          // Após 2 notas confirmadas desde a retomada da pausa, encerra a janela de reentrada
+          if (justResumedFromPauseRef.current && reentryNotesCountRef.current >= 2) {
+            justResumedFromPauseRef.current = false;
+          }
+
+          const didJumpSection = prevChordIdx >= 0 && Math.abs(res.chordIndex - prevChordIdx) > 2;
+          if (res.shouldChange) {
+            // Adapta suavemente a escala de andamento quando o músico avança passo a passo
+            if (prevChordIdx >= 0 && res.chordIndex === prevChordIdx + 1 && timeSinceChange > 200) {
+              const prevChordObj = score.chords[prevChordIdx];
+              const nominalDur = Math.max(360, (prevChordObj.end - prevChordObj.start) * liveMsPerBeat);
+              const ratio = timeSinceChange / nominalDur;
+              if (ratio >= 0.55 && ratio <= 1.65) {
+                liveTempoScaleRef.current = 0.8 * liveTempoScaleRef.current + 0.2 * ratio;
+              }
+            }
+
+            if (prevChordIdx < 0 || didJumpSection) {
+              scoreFollowerRef.current?.syncToChord(res.chordIndex, now);
+              justResumedFromPauseRef.current = false;
+            }
+            melodyProgressInChordRef.current = 1;
+          }
 
           if (res.shouldChange && res.chord !== lastPlayedChordNameRef.current) {
             chosenChord = res.chord;
             newChordIndex = res.chordIndex;
             shouldPlay = true;
+          } else if (res.shouldChange && res.chordIndex !== currentSongChordIndexRef.current) {
+            // Mesmo símbolo de acorde em novo compasso: avança o cursor sem interromper o som
+            currentSongChordIndexRef.current = res.chordIndex;
+            lastChordChangeTimeRef.current = now;
+            firedForCurrentPitchRef.current = true;
+            return;
           } else if (res.chord === lastPlayedChordNameRef.current) {
             firedForCurrentPitchRef.current = true;
             return;
@@ -452,6 +612,13 @@ export default function App() {
           if (result.chord) {
             if (result.chord === lastPlayedChordNameRef.current) {
               firedForCurrentPitchRef.current = true;
+              // Se o músico articulou uma nota nova após >850ms e a IA manteve o acorde,
+              // faz um re-ataque suave para o acompanhamento responder ao vivo em vez de ficar mudo
+              if (now - lastChordChangeTimeRef.current > 850 && lastPlayedChordRef.current.length > 0) {
+                lastChordChangeTimeRef.current = now;
+                lastPianoRetriggerTimeRef.current = now;
+                playLiveNotes(lastPlayedChordRef.current, liveVelocity * 0.85, 0.08);
+              }
               return;
             }
             chosenChord = result.chord;
@@ -488,24 +655,31 @@ export default function App() {
           setLiveChord(chosenChord);
           lastPlayedChordNameRef.current = chosenChord;
 
-          stopAll(true);
           chordCooldownRef.current = now;
 
           const voicing = computePianoVoicing(chosenChord, lastRightHandVoicingRef.current);
           lastRightHandVoicingRef.current = voicing.rightHandNotes;
           lastPlayedChordRef.current = voicing.allNotes;
 
+          let nextChordMidis: number[] = [];
+          if (score && score.chords && score.chords.length > 0 && newChordIndex >= 0) {
+            const nextChordSymbol = score.chords[(newChordIndex + 1) % score.chords.length]?.symbol;
+            if (nextChordSymbol) {
+              nextChordMidis = computePianoVoicing(nextChordSymbol, voicing.rightHandNotes).allNotes;
+            }
+          }
+
           setTrackingState("tracking");
 
-          playLiveNotes(voicing.allNotes, liveVelocity, 0.08);
+          playLiveNotes(voicing.allNotes, liveVelocity, 0.12, nextChordMidis);
         }
       } catch (e) {
         console.error("Erro no acompanhamento:", e);
       }
-    }, 30);
+    }, 20);
 
     return () => clearInterval(interval);
-  }, [appState, pitchDetector.isListening, playMIDINote, playLiveNotes, releaseLive, setLiveDynamics, stopAll, preRecordBpm, preRecordTimeSignature, preRecordTemperature, preRecordTonality, activeScore]);
+  }, [appState, pitchDetector.isListening, playLiveNotes, setLiveArpeggioParams, releaseLive, setLiveDynamics, stopAll, preRecordBpm, preRecordTimeSignature, preRecordTemperature, preRecordTonality, activeScore]);
 
   // Cleanup ao desmontar
   useEffect(() => {
@@ -589,7 +763,7 @@ export default function App() {
     const syntheticManifest: SongManifest = {
       id: `store-${preset.id}`,
       title: preset.title,
-      artist: preset.authorName || "Comunidade Requiem",
+      artist: preset.authorName || "Requiem Community",
       midiUrl: "",
       coverUrl: "",
       key,
@@ -640,14 +814,13 @@ export default function App() {
           const tempManifest: SongManifest = {
             id: tempId,
             title: title,
-            artist: "Musico Customizado",
+            artist: "Custom Musician",
             midiUrl: url,
             coverUrl: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&q=80&w=400",
             key: "AUTO",
             meter: { numerator: 0, denominator: 0 },
             lockMeter: true,
             bpm: 0,
-            midiBeatInQuarters: 1,
           };
 
           setDraftManifest(tempManifest);
@@ -695,7 +868,7 @@ export default function App() {
             key: keyToSave,
             numerator: preRecordTimeSignature.numerator,
             denominator: preRecordTimeSignature.denominator,
-            name: activeSessionRef.current?.title || "Improviso Ao Vivo",
+            name: activeSessionRef.current?.title || "Live Improv",
           }
         );
         setActiveBlocks(blocks);
@@ -705,7 +878,7 @@ export default function App() {
             await apiSaveComposition(activeSessionRef.current.id, blocks);
             setActiveSession(prev => prev ? { ...prev, compositionData: blocks } : prev);
           } else {
-            const title = `Improviso em ${keyToSave}`;
+            const title = `Improv in ${keyToSave}`;
             const { session } = await apiCreateSession(title);
             await apiSaveComposition(session.id, blocks, title);
             setActiveSession({ ...session, compositionData: blocks });
@@ -728,6 +901,11 @@ export default function App() {
 
       lastScheduledBeatRef.current = -1;
       currentSongChordIndexRef.current = -1;
+      melodyProgressInChordRef.current = 0;
+      justResumedFromPauseRef.current = false;
+      pausedLongEnoughRef.current = false;
+      reentryNotesCountRef.current = 0;
+      liveTempoScaleRef.current = 1.0;
       lastPlayedChordNameRef.current = null;
       lastPlayedBarRef.current = -1;
       lastRightHandVoicingRef.current = [];
@@ -743,6 +921,10 @@ export default function App() {
     stopAll(true);
     lastScheduledBeatRef.current = -1;
     currentSongChordIndexRef.current = -1;
+    melodyProgressInChordRef.current = 0;
+    justResumedFromPauseRef.current = false;
+    reentryNotesCountRef.current = 0;
+    liveTempoScaleRef.current = 1.0;
     lastPlayedChordNameRef.current = null;
     lastPlayedChordRef.current = [];
 
@@ -825,7 +1007,7 @@ export default function App() {
               ? songScoreToSerializedBlocks(activeScore, activeManifest?.title || activeSession?.title)
               : []
           }
-          defaultTitle={activeManifest?.title || activeSession?.title || "Meu Acompanhamento"}
+          defaultTitle={activeManifest?.title || activeSession?.title || "My Accompaniment"}
           defaultBpm={typeof preRecordBpm === "number" ? preRecordBpm : 120}
           defaultTonality={preRecordTonality}
           defaultTimeSignature={`${preRecordTimeSignature.numerator}/${preRecordTimeSignature.denominator}`}
@@ -905,10 +1087,10 @@ export default function App() {
                 <button
                   onClick={() => setIsPublishModalOpen(true)}
                   className="bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 px-3.5 py-2.5 rounded-full transition-all border border-emerald-500/30 flex items-center gap-2 text-xs font-medium cursor-pointer"
-                  aria-label="Publicar na Loja Comunitária"
+                  aria-label="Publish to Community Store"
                 >
                   <Globe className="w-4 h-4" />
-                  <span className="hidden sm:inline">Publicar na Loja</span>
+                  <span className="hidden sm:inline">Publish to Store</span>
                 </button>
               </div>
             )}
@@ -922,12 +1104,12 @@ export default function App() {
                     setDraftManifest(null);
                   }}
                   className="bg-white/10 hover:bg-white/20 text-white p-2.5 rounded-full transition-all border border-white/20 cursor-pointer"
-                  aria-label="Salvar na Vitrine local"
+                  aria-label="Save to Local Showcase"
                 >
                   <Upload className="w-4 h-4" />
                 </button>
                 <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 bg-black/80 px-2 py-1 rounded text-xs whitespace-nowrap transition-opacity pointer-events-none border border-white/10">
-                  Salvar na Vitrine local
+                  Save to Local Showcase
                 </div>
               </div>
             )}
@@ -958,7 +1140,7 @@ export default function App() {
               <h1 className="text-3xl sm:text-4xl font-normal tracking-tight text-white/90 mb-10 drop-shadow-md transition-all duration-500 ease-in-out opacity-100 translate-y-0">
                 {activeManifest
                   ? (activeManifest.id.startsWith("custom-") || activeManifest.id.startsWith("store-") ? activeManifest.title : `${activeManifest.artist} - ${activeManifest.title}`)
-                  : (activeScore ? activeScore.title : "Improviso Livre")}
+                  : (activeScore ? activeScore.title : "Free Improv")}
               </h1>
 
               <RecordControls

@@ -48,12 +48,10 @@ export const SHOWCASE_SONGS: readonly SongManifest[] = [
     coverUrl:
       "https://images.unsplash.com/photo-1520614917466-9ab5348ab692?auto=format&fit=crop&q=80&w=400",
     key: "D",
-    // Fixo em 6/8 — o MIDI declara 4/4, mas os arpejos são colcheias compostas.
     meter: { numerator: 6, denominator: 8 },
     lockMeter: true,
-    // Colcheia ≈ 375ms → semínima = 750ms → 80 BPM
+    // Colcheia = 375ms -> seminima = 750ms -> 80 BPM (padrao 6/8: 1 beat = 0.5 seminima)
     bpm: 80,
-    midiBeatInQuarters: 0.75,
     melodyTrack: 0,
   },
 ];

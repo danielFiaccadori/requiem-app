@@ -74,7 +74,7 @@ export function RecordControls({
           </span>
           <span className="text-[10px] text-white/40 flex items-center gap-1.5 font-mono uppercase tracking-wider">
             <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-ping' : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)] animate-pulse'}`} />
-            {isLive ? 'Ao Vivo' : 'Pronto'}
+            {isLive ? 'Live' : 'Ready'}
           </span>
         </div>
 
@@ -95,7 +95,7 @@ export function RecordControls({
             {/* Time Signature */}
             <div className="flex-1 flex flex-col gap-2 border-b sm:border-b-0 sm:border-r border-white/10 pb-4 sm:pb-0 sm:pr-6">
               <span className="text-[10px] uppercase font-mono tracking-wider text-white/40 flex items-center gap-1.5">
-                <Settings2 size={12} /> Formula de Compasso
+                <Settings2 size={12} /> Time Signature
               </span>
               <div className="flex items-center gap-4 mt-2">
                 <div className="flex flex-col gap-1 w-full bg-black/40 rounded-lg p-1.5 border border-white/5">
@@ -127,7 +127,7 @@ export function RecordControls({
             {/* BPM */}
             <div className="flex-1 flex flex-col gap-2 border-b sm:border-b-0 sm:border-r border-white/10 pb-4 sm:pb-0 sm:pr-6">
               <span className="text-[10px] uppercase font-mono tracking-wider text-white/40 flex items-center gap-1.5">
-                <Activity size={12} /> Andamento (BPM)
+                <Activity size={12} /> Tempo (BPM)
               </span>
               <button
                 onClick={() => setPreRecordBpm("AUTO")}
@@ -140,7 +140,7 @@ export function RecordControls({
                   type="number"
                   min="40"
                   max="300"
-                  placeholder="BPM manual (ex: 120)"
+                  placeholder="Manual BPM (e.g. 120)"
                   value={customBpmStr}
                   onChange={(e) => {
                     setCustomBpmStr(e.target.value);
@@ -165,20 +165,20 @@ export function RecordControls({
             {/* Tonality */}
             <div className="flex-1 flex flex-col gap-2">
               <span className="text-[10px] uppercase font-mono tracking-wider text-white/40 flex items-center gap-1.5">
-                <Music size={12} /> Tonalidade
+                <Music size={12} /> Key Signature
               </span>
               <button
                 onClick={() => setPreRecordTonality("AUTO")}
                 className={`mt-2 w-full py-2 rounded-lg text-xs font-medium transition-colors border ${preRecordTonality === "AUTO" ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : "bg-black/40 border-white/5 text-white/60 hover:bg-white/5 hover:text-white"}`}
               >
-                Tom original da musica
+                Original song key
               </button>
               <select
                 value={preRecordTonality}
                 onChange={(e) => setPreRecordTonality(e.target.value)}
                 className={`mt-2 w-full bg-black/40 border rounded-lg py-2 px-3 text-xs font-medium focus:outline-none appearance-none cursor-pointer transition-colors ${preRecordTonality !== "AUTO" ? "border-emerald-500/50 text-emerald-400" : "border-white/5 text-white/60 hover:border-white/20"}`}
               >
-                <option value="AUTO" disabled>Selecionar tom manual...</option>
+                <option value="AUTO" disabled>Select key manually...</option>
                 {ALL_TONALITIES.map(t => (
                   <option key={t.value} value={t.value} className="bg-zinc-900 text-white">{t.label}</option>
                 ))}
@@ -188,7 +188,7 @@ export function RecordControls({
             {/* Temperatura (Criatividade) */}
             <div className="flex-1 flex flex-col gap-2 pl-0 sm:pl-6 border-t sm:border-t-0 sm:border-l border-white/10 pt-4 sm:pt-0">
               <span className="text-[10px] uppercase font-mono tracking-wider text-white/40 flex items-center justify-between gap-1.5">
-                <span className="flex items-center gap-1.5"><Activity size={12} /> Criatividade Harmonica</span>
+                <span className="flex items-center gap-1.5"><Activity size={12} /> Harmonic Creativity</span>
                 <span className="text-emerald-400 font-bold">{preRecordTemperature.toFixed(1)}</span>
               </span>
               <input
@@ -201,8 +201,8 @@ export function RecordControls({
                 className="w-full mt-3 h-1.5 bg-black/40 rounded-lg appearance-none cursor-pointer border border-white/5 accent-emerald-500"
               />
               <div className="flex justify-between text-[8px] uppercase font-mono text-white/30 mt-1">
-                <span>Tradicional</span>
-                <span>Inovador</span>
+                <span>Traditional</span>
+                <span>Innovative</span>
               </div>
             </div>
 
@@ -234,8 +234,8 @@ export function RecordControls({
                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.25)]' 
                        : 'text-white/40 hover:text-white/90 hover:bg-white/[0.06]'
                    }`}
-                   aria-label="Configuracoes Musicais"
-                   title="Métrica, BPM e Tonalidade"
+                   aria-label="Musical Settings"
+                   title="Time Signature, BPM, and Key"
                  >
                    <Plus className={`w-4 h-4 sm:w-5 sm:h-5 transition-transform duration-300 ${isSettingsOpen ? 'rotate-45' : ''}`} />
                  </button>
@@ -257,7 +257,7 @@ export function RecordControls({
                 )}
                 {preRecordTonality !== "AUTO" && (
                   <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-mono font-medium text-white/90">
-                    Tom: {preRecordTonality}
+                    Key: {preRecordTonality}
                   </span>
                 )}
               </div>
@@ -273,15 +273,15 @@ export function RecordControls({
                 <span className="w-1.5 h-1.5 rounded-full bg-white/30 group-hover:bg-emerald-400 group-hover:shadow-[0_0_8px_rgba(52,211,153,0.8)] transition-all duration-300" />
               )}
               {isLive 
-                ? (currentNote ? `Ouvindo: ${currentNote} (${currentFrequency}Hz)` : 'Acompanhamento ao vivo ativo...') 
-                : 'Clique para iniciar o acompanhamento'}
+                ? (currentNote ? `Listening: ${currentNote} (${currentFrequency}Hz)` : 'Live accompaniment active...') 
+                : 'Click to start accompaniment'}
             </span>
           </div>
         </div>
 
         {/* AI Disclaimer */}
         <p className="text-center text-[11px] text-white/30 mt-3 font-medium tracking-wide">
-          Requiem Live Engine - Acompanhamento Adaptativo em Tempo Real
+          Requiem Live Engine - Real-Time Adaptive Accompaniment
         </p>
       </div>
     </div>

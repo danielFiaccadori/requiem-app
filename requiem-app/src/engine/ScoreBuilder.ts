@@ -28,9 +28,18 @@ export interface MidiNoteLike {
   durationTicks: number;
   velocity: number;
 }
+export interface MidiTrackLike {
+  notes: MidiNoteLike[];
+  channel?: number;
+  instrument?: {
+    percussion?: boolean;
+    number?: number;
+    name?: string;
+  };
+}
 export interface MidiLike {
   header: { ppq: number };
-  tracks: { notes: MidiNoteLike[] }[];
+  tracks: MidiTrackLike[];
 }
 
 // ── Tipos de saída ──────────────────────────────────────
@@ -424,7 +433,13 @@ export function buildSongScore(midi: MidiLike, manifest: SongManifest): SongScor
   const msPerBeat = (60000 / manifest.bpm) * (4 / meter.denominator);
 
   const notes: BeatNote[] = [];
+  const nonPercussionTrackIndices: number[] = [];
+
   midi.tracks.forEach((track, ti) => {
+    const isPercussion = track.channel === 9 || track.instrument?.percussion === true;
+    if (isPercussion && midi.tracks.length > 1) return;
+    if (track.notes.length > 0) nonPercussionTrackIndices.push(ti);
+
     for (const n of track.notes) {
       notes.push({
         midi: n.midi,
@@ -442,9 +457,9 @@ export function buildSongScore(midi: MidiLike, manifest: SongManifest): SongScor
   const totalBeats = totalBars * beatsPerBar;
 
   const chords = extractHarmony(notes, beatsPerBar, totalBeats, meter, manifest.key);
-  const melody = extractMelody(notes, manifest.melodyTrack, beatsPerBar, totalBeats, chords);
+  const melody = extractMelody(notes, manifest.melodyTrack, beatsPerBar, totalBeats, chords, meter);
 
-  // Associa cada evento melódico ao seu respectivo acorde na partitura
+  // Associa cada evento melódico ao acorde em que ele é atacado na partitura
   for (const m of melody) {
     if (m.chordIndex >= 0 && m.chordIndex < chords.length) {
       if (!chords[m.chordIndex].melodyPcs) {
@@ -452,6 +467,30 @@ export function buildSongScore(midi: MidiLike, manifest: SongManifest): SongScor
       }
       if (!chords[m.chordIndex].melodyPcs!.includes(m.pc)) {
         chords[m.chordIndex].melodyPcs!.push(m.pc);
+      }
+    }
+  }
+
+  // Fallback para acordes sem evento melódico iniciado dentro da janela:
+  // 1) Verifica se há uma nota melódica sustentada que atravessa esse acorde;
+  // 2) Se for trecho puramente instrumental, busca apenas na trilha melódica (se definida).
+  for (const c of chords) {
+    if (!c.melodyPcs || c.melodyPcs.length === 0) {
+      const sustained = melody.filter(m => m.start < c.end - 0.05 && m.end > c.start + 0.15);
+      if (sustained.length > 0) {
+        c.melodyPcs = Array.from(new Set(sustained.map(m => m.pc)));
+      } else {
+        let topNote: BeatNote | null = null;
+        for (const n of notes) {
+          if (n.start >= c.end) break;
+          if (manifest.melodyTrack !== undefined && n.track !== manifest.melodyTrack) continue;
+          if (n.start >= c.start - 0.15 && n.start < c.end - 0.05) {
+            if (!topNote || n.midi > topNote.midi) topNote = n;
+          }
+        }
+        if (topNote) {
+          c.melodyPcs = [topNote.midi % 12];
+        }
       }
     }
   }
@@ -510,10 +549,18 @@ function extractHarmony(
   const win = harmonicWindow(meter);
   const raw: Omit<ScoreChord, "index">[] = [];
 
-  let prev: { root: number; suffix: string } | null = null;
+  let prev: {
+    root: number;
+    suffix: string;
+    bass: number;
+    bassMidi: number;
+    pcs: number[];
+    bar: number;
+  } | null = null;
 
   for (let ws = 0; ws < totalBeats; ws += win) {
     const we = ws + win;
+    const currentBar = Math.floor(ws / beatsPerBar);
     const weights = new Array<number>(12).fill(0);
     let total = 0;
     let lowest: BeatNote | null = null;
@@ -525,11 +572,15 @@ function extractHarmony(
       if (n.end <= ws + 0.15) continue;
       const overlap = Math.min(n.end, we) - Math.max(n.start, ws - 0.15);
       if (overlap <= 0) continue;
-      const w = overlap * (0.4 + n.velocity);
+      // Notas herdadas do pedal de janelas anteriores pesam menos que notas atacadas na janela atual,
+      // evitando acordes sus4/maj7 artificiais na cabeça do compasso seguinte.
+      const attackFreshness = n.start >= ws - 0.2 ? 1.0 : 0.28;
+      const w = overlap * (0.4 + n.velocity) * attackFreshness;
       weights[n.midi % 12] += w;
       total += w;
-      // Baixo: nota mais grave com presença relevante na janela
-      if (overlap >= 0.5 && (!lowest || n.midi < lowest.midi)) lowest = n;
+      // Baixo: prioriza nota grave atacada na própria janela; só usa nota herdada se muito presente
+      const eligibleForBass = n.start >= ws - 0.2 ? overlap >= 0.35 : overlap >= 0.85;
+      if (eligibleForBass && (!lowest || n.midi < lowest.midi)) lowest = n;
       
       notesInWindow.push(n);
     }
@@ -541,6 +592,11 @@ function extractHarmony(
     }
 
     const bassPc = lowest ? lowest.midi % 12 : -1;
+    const keyPc = key && key !== "AUTO" ? keyRootPc(key) : null;
+    const isMinorKey = key.endsWith("m");
+    const scaleOffsets = isMinorKey ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+    const keyScalePcs = keyPc !== null ? new Set(scaleOffsets.map(o => (keyPc + o) % 12)) : null;
+
     let best = { score: -Infinity, root: 0, t: TEMPLATES[0] };
 
     for (let root = 0; root < 12; root++) {
@@ -554,18 +610,46 @@ function extractHarmony(
         for (const pc of members) if (weights[pc] < 0.04 * total) score -= 0.12 * total;
         if (bassPc === root) score += 0.25 * total;
         else if (members.has(bassPc)) score += 0.08 * total;
-        // Tétrades só quando a 7ª é realmente presente
+        // Tétrades só quando a 7ª é realmente presente; tríades diminutas têm leve custo de raridade frente a dominantes invertidos
         if (t.intervals.length > 3) score -= 0.06 * total;
+        if (t.suffix === "dim") score -= 0.08 * total;
+        // Desempate diatônico suave quando faltam notas no início de um arpejo (ex: Em/G vs C/G em Ré Maior)
+        if (keyScalePcs && t.intervals.every(i => keyScalePcs.has((root + i) % 12))) {
+          score += 0.03 * total;
+        }
         // Histerese: continuidade com o acorde anterior
         if (prev && prev.root === root && prev.suffix === t.suffix) score += 0.1 * total;
         if (score > best.score) best = { score, root, t };
       }
     }
 
-    const pcs = best.t.intervals.map(i => (best.root + i) % 12);
-    const bass = pcs.includes(bassPc) ? bassPc : best.root;
-    const symbol = chordSymbol(best.root, best.t.suffix, bass, key);
-    prev = { root: best.root, suffix: best.t.suffix };
+    const rawPcs = best.t.intervals.map(i => (best.root + i) % 12);
+    const rawBass = rawPcs.includes(bassPc) ? bassPc : best.root;
+    const lowestMidi = lowest ? lowest.midi : 127;
+
+    // Continuidade de arpejo no mesmo compasso: se a 2ª metade do compasso mantém a mesma tônica
+    // (ou sua tríade base quando a 7ª só soou no início) e o baixo subiu >= 5 semitons (notas agudas do dedilhado),
+    // preserva o acorde e o baixo da cabeça do compasso em vez de criar inversões artificiais (ex: F#m/A, Bm/F#).
+    const sameTriadBase =
+      prev !== null &&
+      prev.root === best.root &&
+      (prev.suffix === best.t.suffix ||
+        (prev.suffix === "m7" && best.t.suffix === "m") ||
+        ((prev.suffix === "7" || prev.suffix === "maj7") && best.t.suffix === ""));
+
+    const isArpeggioUpperHalf: boolean =
+      prev !== null &&
+      prev.bar === currentBar &&
+      sameTriadBase &&
+      lowestMidi >= prev.bassMidi + 5;
+
+    const suffix: string = isArpeggioUpperHalf && prev ? prev.suffix : best.t.suffix;
+    const pcs: number[] = isArpeggioUpperHalf && prev ? prev.pcs : rawPcs;
+    const bass: number = isArpeggioUpperHalf && prev ? prev.bass : rawBass;
+    const bassMidi: number = isArpeggioUpperHalf && prev ? prev.bassMidi : lowestMidi;
+
+    const symbol = chordSymbol(best.root, suffix, bass, key);
+    prev = { root: best.root, suffix, bass, bassMidi, pcs, bar: currentBar };
 
     const last = raw[raw.length - 1];
     
@@ -606,46 +690,86 @@ function extractMelody(
   beatsPerBar: number,
   totalBeats: number,
   chords: ScoreChord[],
+  meter: SongMeter = { numerator: 4, denominator: 4 },
 ): MelodyEvent[] {
-  const pool = melodyTrack === undefined ? notes : notes.filter(n => n.track === melodyTrack);
+  const beatScale = meter.denominator / 4; // 1.0 em 4/4, 2.0 em 6/8
+  let pool: BeatNote[];
+
+  if (melodyTrack !== undefined) {
+    const primary = notes.filter(n => n.track === melodyTrack);
+    // Se a trilha principal ficar em silêncio durante um compasso inteiro (ex: melodia cruzou para a mão esquerda),
+    // preenche aquele compasso com as notas agudas (MIDI >= 60) das outras trilhas.
+    const totalBars = Math.ceil(totalBeats / beatsPerBar);
+    const barHasPrimary = new Uint8Array(totalBars);
+    for (const n of primary) {
+      const b = Math.floor(Math.max(0, n.start) / beatsPerBar);
+      if (b < totalBars) barHasPrimary[b] = 1;
+    }
+    const fallbackNotes = notes.filter(n => {
+      if (n.track === melodyTrack || n.midi < 60) return false;
+      const b = Math.floor(Math.max(0, n.start) / beatsPerBar);
+      return b < totalBars && barHasPrimary[b] === 0;
+    });
+    pool = [...primary, ...fallbackNotes].sort((a, b) => a.start - b.start || a.midi - b.midi);
+  } else {
+    pool = notes;
+  }
+
+  const chordAt = (beat: number) => {
+    for (let i = chords.length - 1; i >= 0; i--) if (chords[i].start <= beat + 0.15) return i;
+    return 0;
+  };
+
+  const coverTolerance = 0.25 * beatScale;
+  const maxPedalCarryBeats = Math.max(1.8, harmonicWindow(meter) - 0.15);
 
   const sky: BeatNote[] = [];
   for (let i = 0; i < pool.length; i++) {
     const n = pool[i];
+    const nChord = chordAt(n.start);
     let covered = false;
     for (let j = 0; j < pool.length; j++) {
       const m = pool[j];
       if (m.start > n.start + 0.15) break;
       if (m === n || m.midi <= n.midi) continue;
-      if (m.end > n.start + 0.5) { covered = true; break; }
+      // Se `m` veio de um acorde/janela harmônica anterior (pedal sustentado na troca de acorde)
+      // e `n` tem duração musical relevante no novo acorde, `m` não encobre `n`.
+      const age = n.start - m.start;
+      const differentChord = chordAt(m.start) !== nChord;
+      if ((age >= maxPedalCarryBeats || (differentChord && age >= 0.8 * beatScale)) && (n.end - n.start) >= 0.5 * beatScale) {
+        continue;
+      }
+      if (m.end > n.start + coverTolerance) { covered = true; break; }
     }
     if (!covered) sky.push(n);
   }
 
-  // Remove notas muito rápidas (escalas/ornamentos instrumentais que ninguém canta)
+  // Remove notas muito rápidas (escalas/ornamentos instrumentais), escalado pela unidade de tempo
+  const minIoi = 0.3 * beatScale;
+  const minSustainedIoi = 0.22 * beatScale;
+  const minSustainedDur = 0.65 * beatScale;
   const filtered = sky.filter((n, i) => {
     const next = sky[i + 1];
     const ioi = next ? next.start - n.start : n.end - n.start;
-    return ioi >= 0.6;
+    const dur = n.end - n.start;
+    return ioi >= minIoi || (ioi >= minSustainedIoi && dur >= minSustainedDur);
   });
 
-  // Colapsa repetições consecutivas da mesma pitch class
-  type Draft = { pc: number; midi: number; start: number; onsets: number[] };
+  // Colapsa repetições consecutivas da mesma pitch class DENTRO do mesmo acorde e mesmo compasso,
+  // mas cria novo evento quando o acorde ou o compasso muda
+  type Draft = { pc: number; midi: number; start: number; onsets: number[]; chordIndex: number; bar: number };
   const drafts: Draft[] = [];
   for (const n of filtered) {
     const pc = n.midi % 12;
+    const ci = chordAt(n.start);
+    const bar = Math.floor((n.start + 0.15) / beatsPerBar);
     const last = drafts[drafts.length - 1];
-    if (last && last.pc === pc) {
+    if (last && last.pc === pc && last.chordIndex === ci && last.bar === bar) {
       last.onsets.push(n.start);
     } else {
-      drafts.push({ pc, midi: n.midi, start: n.start, onsets: [n.start] });
+      drafts.push({ pc, midi: n.midi, start: n.start, onsets: [n.start], chordIndex: ci, bar });
     }
   }
-
-  const chordAt = (beat: number) => {
-    for (let i = chords.length - 1; i >= 0; i--) if (chords[i].start <= beat + 0.01) return i;
-    return 0;
-  };
 
   return drafts.map((d, index) => {
     const end = index + 1 < drafts.length ? drafts[index + 1].start : totalBeats;
@@ -704,15 +828,141 @@ export function scoreToChordSegments(score: SongScore) {
   }));
 }
 
+export interface LiveScoreTrackingContext {
+  /** Nota MIDI absoluta atual (ex: 62 = D4), usada para desempate de registro e contorno */
+  currentMidi?: number | null;
+  /** Nota MIDI absoluta anterior, usada para validar direção/salto intervalar */
+  previousMidi?: number | null;
+  /** Histórico recente de pitch classes (0-11), usado para confirmar saltos de seção via N-grams */
+  recentPitchClasses?: number[];
+  /** Histórico recente de notas MIDI absolutas (para validar intervalos exatos nos saltos) */
+  recentMidis?: number[];
+  /** Se houve um novo ataque (mudança de nota ou re-ataque) neste ciclo */
+  isNewOnset?: boolean;
+  /** Índice de acorde sugerido pelo ScoreFollower (HMM) */
+  followerChordIndex?: number;
+  /** Confiança do ScoreFollower (0-1) */
+  followerConfidence?: number;
+  /** Escala de tempo ao vivo (ms por beat ajustado pelo BPM da UI, se diferente do MIDI) */
+  liveMsPerBeat?: number;
+  /** Se o músico acabou de retomar após uma pausa (> 650ms) — habilita reentrada em qualquer seção */
+  justResumedFromPause?: boolean;
+  /** Quantos eventos melódicos já foram tocados dentro do acorde atual */
+  melodyProgressInChord?: number;
+  /** Fator adaptativo de andamento (actual / expected, ~0.55..1.65) */
+  tempoScale?: number;
+}
+
+/**
+ * Avalia candidatos de reentrada de seção (usado APENAS quando o músico faz uma pausa > 650ms
+ * e retoma em outro trecho, ou quando 3 notas consecutivas com intervalos exatos confirmam início de estrofe).
+ */
+function findSectionJumpTarget(
+  score: SongScore,
+  currentChordIndex: number,
+  currentPitchClass: number,
+  recentPcs: number[],
+  recentMidis: number[],
+  currentMidi: number | null | undefined,
+  justResumedFromPause: boolean
+): { chordIndex: number; score: number } | null {
+  const { chords, melody, signatures } = score;
+  if (!signatures || melody.length === 0 || chords.length === 0) return null;
+
+  const seq = recentPcs.length > 0 && recentPcs[recentPcs.length - 1] === currentPitchClass
+    ? recentPcs
+    : [...recentPcs, currentPitchClass];
+
+  const candidateHits = new Map<number, number>(); // melodyIndex -> confidence score
+
+  // 1. Sem pausa prévia, EXIGE trigrama exato (3 notas) + intervalo exato em início de frase
+  if (!justResumedFromPause) {
+    if (seq.length < 3 || recentMidis.length < 3) return null;
+    const tKey = `${seq[seq.length - 3]}_${seq[seq.length - 2]}_${seq[seq.length - 1]}`;
+    const tHits = signatures.trigrams[tKey] ?? [];
+    const n = recentMidis.length;
+    const i1 = Math.round(recentMidis[n - 2] - recentMidis[n - 3]);
+    const i2 = Math.round(recentMidis[n - 1] - recentMidis[n - 2]);
+    const iHits = new Set(signatures.intervals[`${i1}_${i2}`] ?? []);
+
+    for (const mIdx of tHits) {
+      if (!iHits.has(mIdx) || mIdx < 2) continue;
+      const startEv = melody[mIdx - 2];
+      // Só aceita saltar para um início claro de estrofe/frase (compasso múltiplo de 4 ou entryWeight alto)
+      if (!startEv || (startEv.bar % 4 !== 0 && startEv.entryWeight < 3)) continue;
+      candidateHits.set(mIdx, 14.0);
+    }
+  } else {
+    // 2. Com pausa prévia (reentrada): na 2ª nota após a pausa, verifica bigramas de início de frase
+    if (seq.length >= 2) {
+      const bKey = `${seq[seq.length - 2]}_${seq[seq.length - 1]}`;
+      const bHits = signatures.bigrams[bKey] ?? [];
+      const expectedInt = recentMidis.length >= 2
+        ? Math.round(recentMidis[recentMidis.length - 1] - recentMidis[recentMidis.length - 2])
+        : null;
+
+      for (const mIdx of bHits) {
+        if (mIdx < 1) continue;
+        const startEv = melody[mIdx - 1];
+        const currEv = melody[mIdx];
+        if (!startEv || !currEv) continue;
+        // A primeira nota da retomada deve ser início de compasso/frase
+        const isPhraseHead = startEv.isDownbeat || startEv.entryWeight >= 3 || startEv.bar % 4 === 0;
+        if (!isPhraseHead) continue;
+
+        let s = 8.0;
+        if (startEv.bar % 4 === 0) s += 2.5;
+        if (expectedInt !== null && Math.abs((currEv.intervalFromPrev ?? 0) - expectedInt) <= 1) {
+          s += 3.5;
+        }
+        candidateHits.set(mIdx, s);
+      }
+    }
+  }
+
+  if (candidateHits.size === 0) return null;
+
+  let bestChordIdx = -1;
+  let bestScore = -Infinity;
+
+  for (const [mIdx, baseScore] of candidateHits.entries()) {
+    const ev = melody[mIdx];
+    if (!ev) continue;
+    const cIdx = ev.chordIndex;
+    if (cIdx < 0 || cIdx >= chords.length || cIdx === currentChordIndex) continue;
+
+    let s = baseScore;
+    if (currentMidi !== undefined && currentMidi !== null) {
+      const dist = Math.abs(ev.midi - currentMidi);
+      if (dist <= 5) s += 3.0;
+      else if (dist <= 12 && ev.midi < 82 && currentMidi < 80) s += 1.5;
+      else if (ev.midi >= 84 && currentMidi < 79) s -= 2.5;
+    }
+
+    const linearDist = Math.abs(cIdx - currentChordIndex);
+    s -= Math.min(3.0, linearDist * 0.06);
+
+    if (s > bestScore) {
+      bestScore = s;
+      bestChordIdx = cIdx;
+    }
+  }
+
+  if (bestChordIdx < 0) return null;
+  return { chordIndex: bestChordIdx, score: bestScore };
+}
+
 /**
  * Determina o próximo acorde da partitura baseado na nota cantada/tocada ao vivo,
- * respeitando a linha do tempo harmônica e a melodia esperada da canção.
+ * guiado pelo avanço melódico do músico (sem depender de relógio rígido) e com
+ * suporte a volta de trechos (backward/forward jump) e reentrada após pausa.
  */
 export function determineSongScoreChord(
   score: SongScore,
   currentChordIndex: number,
   currentPitchClass: number,
-  timeSinceLastChordChangeMs: number
+  timeSinceLastChordChangeMs: number,
+  context?: LiveScoreTrackingContext
 ): {
   chord: string;
   chordIndex: number;
@@ -726,27 +976,38 @@ export function determineSongScoreChord(
   // 1. Caso inicial: nenhum acorde foi ancorado ainda (início da execução)
   if (currentChordIndex < 0) {
     let bestStartIdx = 0;
-    let found = false;
+    let bestStartScore = -Infinity;
+    const searchLimit = Math.min(chords.length, 25);
 
-    // Procura nos primeiros 25 acordes o primeiro que tem essa nota melódica
-    for (let i = 0; i < Math.min(chords.length, 25); i++) {
+    for (let i = 0; i < searchLimit; i++) {
       const c = chords[i];
-      if (c.melodyPcs && c.melodyPcs.includes(currentPitchClass)) {
+      const isPrimaryMel = c.melodyPcs && c.melodyPcs[0] === currentPitchClass;
+      const isMel = c.melodyPcs && c.melodyPcs.includes(currentPitchClass);
+      const isChord = c.pcs.includes(currentPitchClass);
+      if (!isMel && !isChord) continue;
+
+      let s = isPrimaryMel ? 7.0 : isMel ? 4.5 : 1.5;
+      if (i === 0 || c.bar % 4 === 0) s += 2.0;
+      s -= c.bar * 0.1;
+
+      if (context?.currentMidi !== undefined && context.currentMidi !== null) {
+        const chordMelEvent = score.melody.find(m => m.chordIndex === i && m.pc === currentPitchClass);
+        if (chordMelEvent) {
+          const dist = Math.abs(chordMelEvent.midi - context.currentMidi);
+          if (dist <= 6) s += 3.2;
+          else if (dist <= 12 && chordMelEvent.midi < 82 && context.currentMidi < 80) s += 2.2;
+          else if (chordMelEvent.midi >= 84 && context.currentMidi < 79) s -= 1.5;
+        }
+      }
+
+      if (s > bestStartScore) {
+        bestStartScore = s;
         bestStartIdx = i;
-        found = true;
-        break;
       }
     }
 
-    if (!found) {
-      for (let i = 0; i < Math.min(chords.length, 25); i++) {
-        const c = chords[i];
-        if (c.pcs.includes(currentPitchClass)) {
-          bestStartIdx = i;
-          found = true;
-          break;
-        }
-      }
+    if (bestStartScore === -Infinity) {
+      bestStartIdx = 0;
     }
 
     return {
@@ -757,39 +1018,89 @@ export function determineSongScoreChord(
   }
 
   const currentChord = chords[currentChordIndex];
-  const isChordTone = currentChord.pcs.includes(currentPitchClass);
-  const isMelodyTone = currentChord.melodyPcs ? currentChord.melodyPcs.includes(currentPitchClass) : false;
-  const isTooSoon = timeSinceLastChordChangeMs < 450;
+  const msPerBeat = context?.liveMsPerBeat && context.liveMsPerBeat > 0
+    ? context.liveMsPerBeat
+    : (score.msPerBeat || 500);
+  const chordBeats = Math.max(1, currentChord.end - currentChord.start);
+  const expectedDurMs = Math.max(420, chordBeats * msPerBeat);
+  const progress = timeSinceLastChordChangeMs / expectedDurMs;
+  const minChangeMs = Math.min(320, expectedDurMs * 0.28);
 
-  // Pontuação para SUSTENTAR o acorde atual (STAY)
-  let stayScore = 0;
-  if (isMelodyTone) stayScore += 8.0; // Se a nota atual pertence à melodia deste acorde, mantém firme!
-  if (isChordTone) stayScore += 4.0;  // Se for nota do acorde, mantém a harmonia
-  if (isTooSoon) stayScore += 3.5;    // Não troca em menos de 450ms
-  if (timeSinceLastChordChangeMs > 2500) stayScore -= 2.0;
+  const curMelPcs = currentChord.melodyPcs ?? [];
+  const isChordTone = currentChord.pcs.includes(currentPitchClass);
+  const isMelodyTone = curMelPcs.includes(currentPitchClass);
+  const isTooSoon = timeSinceLastChordChangeMs < minChangeMs;
+
+  const recentPcs = context?.recentPitchClasses ?? [];
+  const recentMidis = context?.recentMidis ?? [];
+  const prevPc = recentPcs.length >= 2
+    ? recentPcs[recentPcs.length - 2]
+    : (recentPcs.length === 1 && recentPcs[0] !== currentPitchClass ? recentPcs[0] : -1);
+  const prevPosInCur = prevPc >= 0 ? curMelPcs.indexOf(prevPc) : -1;
+  const curPosInCur = curMelPcs.indexOf(currentPitchClass);
+
+  // O músico está caminhando na ordem das notas melódicas internas do acorde atual (ex: D -> E -> F# em Bm7/A)
+  const isInternalMelodicStep =
+    curMelPcs.length > 1 &&
+    prevPosInCur >= 0 &&
+    curPosInCur > prevPosInCur;
+
+  // Modo "Wait-For-Me" estrito:
+  // O acorde atual NUNCA decai ou muda sozinho apenas porque o relógio andou.
+  // Ele aguarda pacientemente até o músico atacar a nota melódica do próximo acorde.
+  let stayScore = 10.0;
+  if (isMelodyTone) stayScore += 4.0;
+  if (isChordTone) stayScore += 1.5;
+  if (isTooSoon) stayScore += 10.0;
+  if (isInternalMelodicStep) stayScore += 8.0;
 
   let bestCandidateIdx = currentChordIndex;
   let bestCandidateScore = stayScore;
 
-  // Avalia avançar de 1 a 4 acordes na sequência da partitura
-  for (let offset = 1; offset <= 4; offset++) {
+  // 2. Avança estritamente para o PRÓXIMO acorde (offset = 1),
+  // permitindo pular 1 acorde apenas se ele não tiver notas melódicas próprias (trecho puramente instrumental).
+  const nextIdx = (currentChordIndex + 1) % chords.length;
+  const nextHasNoMel = !chords[nextIdx]?.melodyPcs || chords[nextIdx].melodyPcs!.length === 0;
+  const maxOffset = nextHasNoMel ? 2 : 1;
+
+  for (let offset = 1; offset <= maxOffset; offset++) {
     const candidateIdx = (currentChordIndex + offset) % chords.length;
     const cand = chords[candidateIdx];
+    const candMelPcs = cand.melodyPcs ?? [];
 
-    let advanceScore = 0;
-    const candIsMelodyTone = cand.melodyPcs ? cand.melodyPcs.includes(currentPitchClass) : false;
-    const candIsChordTone = cand.pcs.includes(currentPitchClass);
+    const candIsPrimaryMelody = candMelPcs.length > 0 && candMelPcs[0] === currentPitchClass;
+    const candIsMelodyTone = candMelPcs.includes(currentPitchClass);
 
-    if (candIsMelodyTone) advanceScore += 7.5; // Acerto direto na melodia esperada pelo arranjo!
-    else if (candIsChordTone) advanceScore += 3.5;
-    else continue; // Se o acorde candidato não tem a nota, não avança para ele
+    // Exige obrigatoriamente que a nota tocada pertença à melodia esperada do próximo acorde
+    if (!candIsMelodyTone) continue;
 
-    advanceScore -= (offset - 1) * 1.5; // Prefere o próximo imediato sobre pular 2 ou 3
+    // Se a nota atual ainda é uma nota melódica do acorde atual:
+    //  - Se é a MESMA nota inicial repetida (ex: Bm [D] -> Bm7/A [D,E,F#], ou jitter de vibrato),
+    //    só avança se já tiver passado tempo suficiente do acorde atual (>= 60% da duração nominal).
+    //  - Se for caminhada interna em ordem (D -> E -> F#), mantém no acorde atual até concluir.
+    if (isInternalMelodicStep) continue;
+    const isRepeatedOpeningNote = curMelPcs[0] === currentPitchClass && candIsPrimaryMelody;
+    if (isRepeatedOpeningNote && progress < 0.6) continue;
+    if (isMelodyTone && !candIsPrimaryMelody && progress < 0.75) continue;
 
-    if (timeSinceLastChordChangeMs >= 500) {
-      advanceScore += 2.0;
-    } else {
-      advanceScore -= 2.5; // Evita trocas precipitadas
+    let advanceScore = candIsPrimaryMelody ? 16.5 : 14.5;
+    if (offset > 1) advanceScore -= 2.0;
+    if (isTooSoon) advanceScore -= 12.0;
+
+    // Bônus de contorno melódico (direção do salto em semitons coerente com a partitura)
+    if (
+      context?.currentMidi !== undefined &&
+      context?.currentMidi !== null &&
+      context?.previousMidi !== undefined &&
+      context?.previousMidi !== null
+    ) {
+      const actualInterval = context.currentMidi - context.previousMidi;
+      const candMelEvent = score.melody.find(m => m.chordIndex === candidateIdx && m.pc === currentPitchClass);
+      if (candMelEvent && candMelEvent.intervalFromPrev !== 0) {
+        if (Math.abs(actualInterval - candMelEvent.intervalFromPrev) <= 2) {
+          advanceScore += 1.5;
+        }
+      }
     }
 
     if (advanceScore > bestCandidateScore) {
@@ -798,18 +1109,21 @@ export function determineSongScoreChord(
     }
   }
 
-  // 3. Salto de seção / repetição de estrofe:
-  // Se a nota não bate com o trecho atual, verifica se o músico voltou para o início
-  // ou pulou para outra estrofe/refrão da música
-  if (bestCandidateScore < 3.0) {
-    for (let i = 0; i < chords.length; i++) {
-      if (Math.abs(i - currentChordIndex) <= 4) continue;
-      const cand = chords[i];
-      if (cand.melodyPcs && cand.melodyPcs.includes(currentPitchClass)) {
-        bestCandidateScore = 4.0;
-        bestCandidateIdx = i;
-        break;
-      }
+  // 3. Reentrada após pausa real (> 650ms):
+  // Apenas quando o músico parou e retomou em outra seção, busca o novo trecho pelas 2 primeiras notas.
+  if (context?.justResumedFromPause) {
+    const jump = findSectionJumpTarget(
+      score,
+      currentChordIndex,
+      currentPitchClass,
+      recentPcs,
+      recentMidis,
+      context?.currentMidi,
+      true
+    );
+
+    if (jump && jump.score >= Math.max(9.0, bestCandidateScore + 1.0)) {
+      bestCandidateIdx = jump.chordIndex;
     }
   }
 
@@ -976,7 +1290,7 @@ export function createFreeSessionBlocks(
   return [
     {
       id: `block-${Date.now()}`,
-      name: config.name || "Improviso Ao Vivo",
+      name: config.name || "Live Improv",
       bpm: config.bpm || 120,
       key: config.key || "C",
       timeSignature: `${config.numerator || 4}/${config.denominator || 4}`,
@@ -1110,7 +1424,7 @@ export function buildSongScoreFromBlocks(
 
   return {
     songId: options.songId || first.id || `blocks-${Date.now()}`,
-    title: options.title || first.name || "Acompanhamento",
+    title: options.title || first.name || "Accompaniment",
     key,
     originalKey: key,
     meter,

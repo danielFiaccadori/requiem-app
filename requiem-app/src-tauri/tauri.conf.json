@@ -7,7 +7,7 @@
     "distDir": "../dist"
   },
   "package": {
-    "productName": "requiem",
+    "productName": "Requiem",
     "version": "0.1.0"
   },
   "tauri": {
@@ -37,7 +37,7 @@
         "icons/icon.icns",
         "icons/icon.ico"
       ],
-      "identifier": "com.tauri.dev",
+      "identifier": "com.requiem.app",
       "longDescription": "",
       "macOS": {
         "entitlements": null,

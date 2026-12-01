@@ -37,11 +37,11 @@ export function SearchScreen({ onSessionSelect, onClose }: SearchScreenProps) {
     yesterday.setDate(yesterday.getDate() - 1);
 
     if (date.toDateString() === today.toDateString()) {
-      return 'Hoje';
+      return 'Today';
     } else if (date.toDateString() === yesterday.toDateString()) {
-      return 'Ontem';
+      return 'Yesterday';
     } else {
-      return date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
+      return date.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
     }
   };
 
@@ -61,7 +61,7 @@ export function SearchScreen({ onSessionSelect, onClose }: SearchScreenProps) {
           <input
             type="text"
             autoFocus
-            placeholder="Pesquisar músicos"
+            placeholder="Search musicians"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="w-full bg-white/5 hover:bg-white/10 focus:bg-white/10 border-none outline-none text-white placeholder-white/40 rounded-lg py-4 pl-12 pr-4 transition-all"
@@ -70,7 +70,7 @@ export function SearchScreen({ onSessionSelect, onClose }: SearchScreenProps) {
 
         {/* Results */}
         <div className="w-full max-w-xl text-left">
-          <h2 className="text-sm font-medium text-white/50 mb-4 px-2">Recentes</h2>
+          <h2 className="text-sm font-medium text-white/50 mb-4 px-2">Recent</h2>
           
           {isLoading ? (
              <div className="flex flex-col gap-2">
@@ -79,7 +79,7 @@ export function SearchScreen({ onSessionSelect, onClose }: SearchScreenProps) {
                ))}
              </div>
           ) : filteredSessions.length === 0 ? (
-            <p className="text-white/40 text-sm px-2">Nenhum músico encontrado.</p>
+            <p className="text-white/40 text-sm px-2">No musicians found.</p>
           ) : (
             <ul className="space-y-1 overflow-y-auto max-h-[60vh] scrollbar-hide pb-20">
               {filteredSessions.map(session => (

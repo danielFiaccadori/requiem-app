@@ -22,15 +22,15 @@ interface PublishPresetModalProps {
 }
 
 const GENRE_OPTIONS = [
-  'Pop',
-  'Clássico',
-  'Jazz',
-  'Bossa Nova',
-  'Lo-Fi',
-  'MPB',
-  'Gospel',
-  'Rock',
-  'Outro',
+  { value: 'Pop', label: 'Pop' },
+  { value: 'Clássico', label: 'Classical' },
+  { value: 'Jazz', label: 'Jazz' },
+  { value: 'Bossa Nova', label: 'Bossa Nova' },
+  { value: 'Lo-Fi', label: 'Lo-Fi' },
+  { value: 'MPB', label: 'MPB' },
+  { value: 'Gospel', label: 'Gospel' },
+  { value: 'Rock', label: 'Rock' },
+  { value: 'Outro', label: 'Other' },
 ];
 
 export function PublishPresetModal({
@@ -43,7 +43,7 @@ export function PublishPresetModal({
   defaultTimeSignature,
   onPublished,
 }: PublishPresetModalProps) {
-  const [title, setTitle] = useState(defaultTitle || 'Meu Acompanhamento');
+  const [title, setTitle] = useState(defaultTitle || 'My Accompaniment');
   const [description, setDescription] = useState('');
   const [genre, setGenre] = useState('Pop');
   const [tags, setTags] = useState('');
@@ -59,11 +59,11 @@ export function PublishPresetModal({
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('Informe um título para o preset.');
+      setError('Please enter a preset title.');
       return;
     }
     if (!configurationData || configurationData.length === 0) {
-      setError('Não há blocos de acompanhamento para publicar. Carregue um MIDI ou toque no modo livre primeiro.');
+      setError('No accompaniment blocks to publish. Load a MIDI file or play in free mode first.');
       return;
     }
 
@@ -95,11 +95,11 @@ export function PublishPresetModal({
         createdPreset = res.preset;
       }
 
-      setSuccessMsg(`Preset "${createdPreset.title}" publicado na Loja Comunitária!`);
+      setSuccessMsg(`Preset "${createdPreset.title}" published to the Community Store!`);
       onPublished?.(createdPreset);
       setTimeout(() => onClose(), 1200);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Falha ao publicar preset na loja.');
+      setError(err instanceof Error ? err.message : 'Failed to publish preset to the store.');
     } finally {
       setIsSubmitting(false);
     }
@@ -129,7 +129,7 @@ export function PublishPresetModal({
       a.click();
       URL.revokeObjectURL(url);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erro ao exportar configuração JSON.');
+      setError(err instanceof Error ? err.message : 'Failed to export JSON configuration.');
     } finally {
       setIsExporting(false);
     }
@@ -141,23 +141,23 @@ export function PublishPresetModal({
         <button
           onClick={onClose}
           className="absolute top-5 right-5 p-1.5 rounded-full hover:bg-white/10 text-white/50 hover:text-white transition-colors"
-          aria-label="Fechar"
+          aria-label="Close"
         >
           <X className="w-5 h-5" />
         </button>
 
         <div className="flex items-center gap-2.5 mb-1">
           <Globe className="w-5 h-5 text-emerald-400" />
-          <h2 className="text-xl font-semibold">Publicar na Loja Comunitária</h2>
+          <h2 className="text-xl font-semibold">Publish to Community Store</h2>
         </div>
         <p className="text-xs text-white/50 mb-5">
-          Compartilhe esta progressão de auto acompanhamento ({configurationData.reduce((acc, b) => acc + b.progression.length, 0)} acordes) com outros músicos no Requiem.
+          Share this auto-accompaniment progression ({configurationData.reduce((acc, b) => acc + b.progression.length, 0)} chords) with other musicians on Requiem.
         </p>
 
         <form onSubmit={handlePublish} className="space-y-3.5">
           <div>
             <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">
-              Título do Preset *
+              Preset Title *
             </label>
             <input
               type="text"
@@ -170,13 +170,13 @@ export function PublishPresetModal({
 
           <div>
             <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">
-              Descrição
+              Description
             </label>
             <textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ex.: Harmonia suave com cadência II-V-I ideal para voz ou violino..."
+              placeholder="e.g. Smooth harmony with II-V-I cadence ideal for voice or violin..."
               className="w-full px-3.5 py-2 rounded-xl bg-black/50 border border-white/10 focus:border-emerald-500/50 outline-none text-sm text-white resize-none"
             />
           </div>
@@ -184,7 +184,7 @@ export function PublishPresetModal({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">
-                Gênero Musical
+                Genre
               </label>
               <select
                 value={genre}
@@ -192,8 +192,8 @@ export function PublishPresetModal({
                 className="w-full px-3 py-2.5 rounded-xl bg-black/50 border border-white/10 focus:border-emerald-500/50 outline-none text-sm text-white"
               >
                 {GENRE_OPTIONS.map((g) => (
-                  <option key={g} value={g} className="bg-zinc-900">
-                    {g}
+                  <option key={g.value} value={g.value} className="bg-zinc-900">
+                    {g.label}
                   </option>
                 ))}
               </select>
@@ -201,13 +201,13 @@ export function PublishPresetModal({
 
             <div>
               <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">
-                Tags (separadas por vírgula)
+                Tags (comma-separated)
               </label>
               <input
                 type="text"
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
-                placeholder="piano, balada, violino"
+                placeholder="piano, ballad, violin"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/10 focus:border-emerald-500/50 outline-none text-sm text-white"
               />
             </div>
@@ -226,7 +226,7 @@ export function PublishPresetModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">Tonalidade</label>
+              <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">Key</label>
               <input
                 type="text"
                 value={tonality}
@@ -235,7 +235,7 @@ export function PublishPresetModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">Compasso</label>
+              <label className="block text-[11px] uppercase tracking-wider text-white/50 mb-1">Time Signature</label>
               <input
                 type="text"
                 value={timeSignature}
@@ -267,7 +267,7 @@ export function PublishPresetModal({
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-white/80 transition-colors cursor-pointer disabled:opacity-40"
             >
               {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-              Exportar JSON
+              Export JSON
             </button>
 
             <button
@@ -276,7 +276,7 @@ export function PublishPresetModal({
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
-              Publicar na Loja
+              Publish to Store
             </button>
           </div>
         </form>

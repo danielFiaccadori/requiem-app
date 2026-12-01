@@ -173,6 +173,34 @@ export class ScoreFollower {
   }
 
   /**
+   * Reposiciona o rastreador HMM diretamente para o evento melódico correspondente ao acorde alvo
+   * (usado após ancoragem inicial ou salto/volta de seção confirmado).
+   */
+  syncToChord(chordIndex: number, t: number = performance.now()) {
+    if (this.n === 0 || chordIndex < 0 || chordIndex >= this.score.chords.length) return;
+    const targetEvIdx = this.score.melody.findIndex(m => m.chordIndex === chordIndex);
+    const evIdx = targetEvIdx >= 0 ? targetEvIdx : 0;
+    const ev = this.score.melody[evIdx];
+
+    this.alpha.fill(0);
+    this.alpha[evIdx] = 0.75;
+    if (evIdx + 1 < this.n) this.alpha[evIdx + 1] = 0.25;
+    this.normalize(this.alpha);
+
+    this.started = true;
+    this.anchorEvent = evIdx;
+    this.anchorPos = ev ? ev.start : this.score.chords[chordIndex].start;
+    this.anchorTime = t;
+    this.lastOnsetTime = t;
+    this.chordIndex = chordIndex;
+    this.status = "tracking";
+    this.locked = true;
+    this.pendingJumpEvent = -1;
+    this.pendingJumpPos = -1;
+    this.pendingJumpHits = 0;
+  }
+
+  /**
    * Silêncio longo: o cantor parou. Mantém parte da crença (continuação
    * é o mais provável) mas abre espaço para reentrada em qualquer ponto.
    */

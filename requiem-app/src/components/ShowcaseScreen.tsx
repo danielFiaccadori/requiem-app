@@ -34,7 +34,25 @@ interface ShowcaseScreenProps {
   customSongs?: any[];
 }
 
-const GENRES = ['Todos', 'Pop', 'Clássico', 'Jazz', 'Bossa Nova', 'Lo-Fi', 'MPB', 'Gospel', 'Rock'];
+const GENRES = [
+  { value: 'Todos', label: 'All Genres' },
+  { value: 'Pop', label: 'Pop' },
+  { value: 'Clássico', label: 'Classical' },
+  { value: 'Jazz', label: 'Jazz' },
+  { value: 'Bossa Nova', label: 'Bossa Nova' },
+  { value: 'Lo-Fi', label: 'Lo-Fi' },
+  { value: 'MPB', label: 'MPB' },
+  { value: 'Gospel', label: 'Gospel' },
+  { value: 'Rock', label: 'Rock' },
+];
+
+function formatGenreLabel(genre?: string): string {
+  if (!genre) return 'Preset';
+  if (genre === 'Clássico') return 'Classical';
+  if (genre === 'Outro') return 'Other';
+  if (genre === 'Todos') return 'All Genres';
+  return genre;
+}
 
 export function ShowcaseScreen({
   onClose,
@@ -74,7 +92,7 @@ export function ShowcaseScreen({
       setStoreError(
         err instanceof Error
           ? err.message
-          : 'Não foi possível conectar à Loja de Presets.'
+          : 'Could not connect to the Preset Store.'
       );
       setStorePresets([]);
     } finally {
@@ -92,7 +110,7 @@ export function ShowcaseScreen({
       setStoreError(
         err instanceof Error
           ? err.message
-          : 'Não foi possível carregar seus presets.'
+          : 'Could not load your presets.'
       );
       setMyPresets([]);
     } finally {
@@ -127,7 +145,7 @@ export function ShowcaseScreen({
         onClose();
       } catch (err: unknown) {
         setStoreError(
-          err instanceof Error ? err.message : 'Erro ao carregar configuração do preset.'
+          err instanceof Error ? err.message : 'Failed to load preset configuration.'
         );
       }
     } finally {
@@ -145,7 +163,7 @@ export function ShowcaseScreen({
       setMyPresets((prev) => prev.map((p) => (p.id === id ? { ...p, ...preset } : p)));
       setEditingId(null);
     } catch (err: unknown) {
-      setStoreError(err instanceof Error ? err.message : 'Falha ao atualizar preset.');
+      setStoreError(err instanceof Error ? err.message : 'Failed to update preset.');
     }
   };
 
@@ -155,7 +173,7 @@ export function ShowcaseScreen({
       await apiDeleteStorePreset(id);
       setMyPresets((prev) => prev.filter((p) => p.id !== id));
     } catch (err: unknown) {
-      setStoreError(err instanceof Error ? err.message : 'Falha ao remover preset.');
+      setStoreError(err instanceof Error ? err.message : 'Failed to delete preset.');
     }
   };
 
@@ -164,15 +182,15 @@ export function ShowcaseScreen({
       <button
         onClick={onClose}
         className="fixed top-6 right-6 p-2 rounded-full hover:bg-white/10 transition-colors text-white/50 hover:text-white z-50"
-        aria-label="Fechar Vitrine"
+        aria-label="Close Showcase"
       >
         <X className="w-6 h-6" />
       </button>
 
       <div className="w-full max-w-5xl px-6 flex flex-col items-start">
-        <h1 className="text-3xl font-medium text-white mb-2">Vitrine & Loja de Presets</h1>
+        <h1 className="text-3xl font-medium text-white mb-2">Showcase & Preset Store</h1>
         <p className="text-white/40 mb-6">
-          Explore acompanhamentos publicados pela comunidade na Requiem API ou carregue arranjos MIDI de referência.
+          Explore accompaniments published by the community on the Requiem API or load reference MIDI arrangements.
         </p>
 
         {/* Abas de Navegação */}
@@ -186,7 +204,7 @@ export function ShowcaseScreen({
             }`}
           >
             <Globe className="w-4 h-4" />
-            Loja da Comunidade
+            Community Store
           </button>
 
           <button
@@ -198,7 +216,7 @@ export function ShowcaseScreen({
             }`}
           >
             <UserIcon className="w-4 h-4" />
-            Meus Presets
+            My Presets
           </button>
 
           <button
@@ -210,7 +228,7 @@ export function ShowcaseScreen({
             }`}
           >
             <Music2 className="w-4 h-4" />
-            Catálogo MIDI Local ({allLocalSongs.length})
+            Local MIDI Catalog ({allLocalSongs.length})
           </button>
         </div>
 
@@ -223,7 +241,7 @@ export function ShowcaseScreen({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar presets por título, tags ou autor..."
+                placeholder="Search presets by title, tags, or author..."
                 className="w-full bg-white/5 border border-white/10 focus:border-emerald-500/40 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white placeholder-white/35 outline-none"
               />
             </div>
@@ -234,8 +252,8 @@ export function ShowcaseScreen({
               className="bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer"
             >
               {GENRES.map((g) => (
-                <option key={g} value={g} className="bg-zinc-900">
-                  {g === 'Todos' ? 'Todos os Gêneros' : g}
+                <option key={g.value} value={g.value} className="bg-zinc-900">
+                  {g.label}
                 </option>
               ))}
             </select>
@@ -245,8 +263,8 @@ export function ShowcaseScreen({
               onChange={(e) => setSortBy(e.target.value as 'recent' | 'popular')}
               className="bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none cursor-pointer"
             >
-              <option value="popular" className="bg-zinc-900">Mais populares</option>
-              <option value="recent" className="bg-zinc-900">Mais recentes</option>
+              <option value="popular" className="bg-zinc-900">Most popular</option>
+              <option value="recent" className="bg-zinc-900">Most recent</option>
             </select>
           </div>
         )}
@@ -268,7 +286,7 @@ export function ShowcaseScreen({
               </div>
             ) : storePresets.length === 0 ? (
               <div className="w-full py-12 text-center border border-dashed border-white/10 rounded-2xl text-white/40 text-sm">
-                Nenhum preset encontrado na loja para os filtros selecionados.
+                No presets found in the store for the selected filters.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 w-full">
@@ -281,7 +299,7 @@ export function ShowcaseScreen({
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-mono uppercase">
-                          {preset.genre || 'Preset'}
+                          {formatGenreLabel(preset.genre)}
                         </span>
                         <div className="flex items-center gap-2 text-[11px] font-mono text-white/45">
                           {preset.tonality && <span>{preset.tonality}</span>}
@@ -294,12 +312,12 @@ export function ShowcaseScreen({
                         {preset.title}
                       </h3>
                       <p className="text-xs text-white/50 mt-1 line-clamp-2">
-                        {preset.description || 'Configuração de auto acompanhamento pronta para tocar.'}
+                        {preset.description || 'Auto-accompaniment configuration ready to play.'}
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/5 text-xs text-white/45">
-                      <span className="truncate pr-2">por {preset.authorName || 'Músico'}</span>
+                      <span className="truncate pr-2">by {preset.authorName || 'Musician'}</span>
                       <div className="flex items-center gap-3 flex-shrink-0">
                         <span className="flex items-center gap-1">
                           <Download className="w-3.5 h-3.5" /> {preset.downloadsCount ?? 0}
@@ -332,7 +350,7 @@ export function ShowcaseScreen({
               </div>
             ) : myPresets.length === 0 ? (
               <div className="w-full py-12 text-center border border-dashed border-white/10 rounded-2xl text-white/40 text-sm">
-                Você ainda não publicou nenhum preset na loja comunitária.
+                You haven't published any presets to the community store yet.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 w-full">
@@ -361,13 +379,13 @@ export function ShowcaseScreen({
                             onClick={() => setEditingId(null)}
                             className="px-2.5 py-1 rounded-lg bg-white/5 text-xs text-white/60 hover:text-white"
                           >
-                            Cancelar
+                            Cancel
                           </button>
                           <button
                             onClick={() => handleSaveEdit(preset.id)}
                             className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500 text-black text-xs font-semibold"
                           >
-                            <Check className="w-3.5 h-3.5" /> Salvar
+                            <Check className="w-3.5 h-3.5" /> Save
                           </button>
                         </div>
                       </div>
@@ -376,7 +394,7 @@ export function ShowcaseScreen({
                         <div>
                           <div className="flex items-center justify-between mb-2">
                             <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-white/80 text-[10px] font-mono uppercase">
-                              {preset.genre || 'Preset'}
+                              {formatGenreLabel(preset.genre)}
                             </span>
                             <div className="flex items-center gap-1">
                               <button
@@ -387,14 +405,14 @@ export function ShowcaseScreen({
                                   setEditDesc(preset.description || '');
                                 }}
                                 className="p-1.5 rounded-lg hover:bg-white/10 text-white/40 hover:text-white transition-colors"
-                                title="Editar preset"
+                                title="Edit preset"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={(e) => handleDeleteMyPreset(e, preset.id)}
                                 className="p-1.5 rounded-lg hover:bg-red-500/20 text-white/40 hover:text-red-400 transition-colors"
-                                title="Remover preset"
+                                title="Delete preset"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -402,12 +420,12 @@ export function ShowcaseScreen({
                           </div>
                           <h3 className="text-base font-medium text-white">{preset.title}</h3>
                           <p className="text-xs text-white/50 mt-1 line-clamp-2">
-                            {preset.description || 'Sem descrição.'}
+                            {preset.description || 'No description.'}
                           </p>
                         </div>
 
                         <div className="flex items-center justify-between mt-4 pt-3 border-t border-white/5 text-xs text-white/45">
-                          <span>{preset.downloadsCount ?? 0} usos · {preset.likesCount ?? 0} curtidas</span>
+                          <span>{preset.downloadsCount ?? 0} uses · {preset.likesCount ?? 0} likes</span>
                           <PlayCircle className="w-6 h-6 text-white/60 group-hover:text-emerald-400 transition-colors" strokeWidth={1.5} />
                         </div>
                       </>
