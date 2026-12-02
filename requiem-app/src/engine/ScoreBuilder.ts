@@ -697,13 +697,16 @@ function extractMelody(
 
   if (melodyTrack !== undefined) {
     const primary = notes.filter(n => n.track === melodyTrack);
-    // Se a trilha principal ficar em silêncio durante um compasso inteiro (ex: melodia cruzou para a mão esquerda),
-    // preenche aquele compasso com as notas agudas (MIDI >= 60) das outras trilhas.
+    // Se a trilha principal ficar em silêncio durante um compasso inteiro (sem ataque nem nota sustentada
+    // atravessando o compasso), preenche aquele compasso com notas agudas (MIDI >= 60) das outras trilhas.
     const totalBars = Math.ceil(totalBeats / beatsPerBar);
     const barHasPrimary = new Uint8Array(totalBars);
     for (const n of primary) {
-      const b = Math.floor(Math.max(0, n.start) / beatsPerBar);
-      if (b < totalBars) barHasPrimary[b] = 1;
+      const startBar = Math.max(0, Math.floor((n.start + 0.05) / beatsPerBar));
+      const endBar = Math.min(totalBars - 1, Math.floor((Math.max(n.start + 0.05, n.end - 0.25)) / beatsPerBar));
+      for (let b = startBar; b <= endBar; b++) {
+        if (b < totalBars) barHasPrimary[b] = 1;
+      }
     }
     const fallbackNotes = notes.filter(n => {
       if (n.track === melodyTrack || n.midi < 60) return false;
@@ -915,6 +918,20 @@ function findSectionJumpTarget(
         if (expectedInt !== null && Math.abs((currEv.intervalFromPrev ?? 0) - expectedInt) <= 1) {
           s += 3.5;
         }
+        // Bônus extra se a 3ª nota (trigrama) também confirmar a frase;
+        // saltos longos (> 3 acordes de distância) exigem confirmação por trigrama para evitar teleporte falso em pausas curtas.
+        let hasTrigramConfirm = false;
+        if (seq.length >= 3) {
+          const tKey = `${seq[seq.length - 3]}_${seq[seq.length - 2]}_${seq[seq.length - 1]}`;
+          const tHits = signatures.trigrams[tKey] ?? [];
+          if (tHits.includes(mIdx) || tHits.includes(mIdx + 1)) {
+            hasTrigramConfirm = true;
+            s += 5.5;
+          }
+        }
+        if (Math.abs(currEv.chordIndex - currentChordIndex) > 3 && !hasTrigramConfirm) {
+          continue;
+        }
         candidateHits.set(mIdx, s);
       }
     }
@@ -1021,8 +1038,9 @@ export function determineSongScoreChord(
   const msPerBeat = context?.liveMsPerBeat && context.liveMsPerBeat > 0
     ? context.liveMsPerBeat
     : (score.msPerBeat || 500);
+  const tempoScale = Math.max(0.68, Math.min(1.45, context?.tempoScale ?? 1.0));
   const chordBeats = Math.max(1, currentChord.end - currentChord.start);
-  const expectedDurMs = Math.max(420, chordBeats * msPerBeat);
+  const expectedDurMs = Math.max(420, chordBeats * msPerBeat * tempoScale);
   const progress = timeSinceLastChordChangeMs / expectedDurMs;
   const minChangeMs = Math.min(320, expectedDurMs * 0.28);
 
@@ -1039,11 +1057,13 @@ export function determineSongScoreChord(
   const prevPosInCur = prevPc >= 0 ? curMelPcs.indexOf(prevPc) : -1;
   const curPosInCur = curMelPcs.indexOf(currentPitchClass);
 
-  // O músico está caminhando na ordem das notas melódicas internas do acorde atual (ex: D -> E -> F# em Bm7/A)
+  // O músico está caminhando na ordem das notas melódicas internas do acorde atual (ex: E -> F# -> G em Em/G),
+  // limitado à janela nominal do compasso para nunca prender a transição ao acorde seguinte após sustentar a nota.
   const isInternalMelodicStep =
     curMelPcs.length > 1 &&
     prevPosInCur >= 0 &&
-    curPosInCur > prevPosInCur;
+    curPosInCur > prevPosInCur &&
+    progress < 0.92;
 
   // Modo "Wait-For-Me" estrito:
   // O acorde atual NUNCA decai ou muda sozinho apenas porque o relógio andou.
@@ -1057,11 +1077,21 @@ export function determineSongScoreChord(
   let bestCandidateIdx = currentChordIndex;
   let bestCandidateScore = stayScore;
 
-  // 2. Avança estritamente para o PRÓXIMO acorde (offset = 1),
-  // permitindo pular 1 acorde apenas se ele não tiver notas melódicas próprias (trecho puramente instrumental).
+  // 2. Avança prioritariamente para o PRÓXIMO acorde (offset = 1).
+  // Permite resgatar offset = 2 se o acorde imediato for instrumental sem melodia OU se uma nota rápida
+  // de passagem não foi captada e o músico já atacou uma nota nova que é a melodia principal do acorde i+2.
   const nextIdx = (currentChordIndex + 1) % chords.length;
-  const nextHasNoMel = !chords[nextIdx]?.melodyPcs || chords[nextIdx].melodyPcs!.length === 0;
-  const maxOffset = nextHasNoMel ? 2 : 1;
+  const nextMelPcs = chords[nextIdx]?.melodyPcs ?? [];
+  const nextHasNoMel = nextMelPcs.length === 0;
+  const nextMatchesCurrent = nextMelPcs.includes(currentPitchClass);
+  const canRescueSkippedChord =
+    !nextMatchesCurrent &&
+    !isMelodyTone &&
+    !isTooSoon &&
+    !isInternalMelodicStep &&
+    !context?.justResumedFromPause &&
+    progress >= 0.68;
+  const maxOffset = nextHasNoMel || canRescueSkippedChord ? 2 : 1;
 
   for (let offset = 1; offset <= maxOffset; offset++) {
     const candidateIdx = (currentChordIndex + offset) % chords.length;
@@ -1073,18 +1103,19 @@ export function determineSongScoreChord(
 
     // Exige obrigatoriamente que a nota tocada pertença à melodia esperada do próximo acorde
     if (!candIsMelodyTone) continue;
+    // Para resgate de acorde pulado (offset = 2 com melodia em offset = 1), exige a nota principal de abertura de i+2
+    if (offset === 2 && !nextHasNoMel && !candIsPrimaryMelody) continue;
 
     // Se a nota atual ainda é uma nota melódica do acorde atual:
-    //  - Se é a MESMA nota inicial repetida (ex: Bm [D] -> Bm7/A [D,E,F#], ou jitter de vibrato),
-    //    só avança se já tiver passado tempo suficiente do acorde atual (>= 60% da duração nominal).
-    //  - Se for caminhada interna em ordem (D -> E -> F#), mantém no acorde atual até concluir.
+    //  - Se é a MESMA nota inicial repetida, só avança se já tiver passado >= 60% da duração nominal.
+    //  - Se for caminhada interna em ordem dentro da duração do compasso, mantém no acorde atual.
     if (isInternalMelodicStep) continue;
     const isRepeatedOpeningNote = curMelPcs[0] === currentPitchClass && candIsPrimaryMelody;
     if (isRepeatedOpeningNote && progress < 0.6) continue;
     if (isMelodyTone && !candIsPrimaryMelody && progress < 0.75) continue;
 
     let advanceScore = candIsPrimaryMelody ? 16.5 : 14.5;
-    if (offset > 1) advanceScore -= 2.0;
+    if (offset > 1) advanceScore -= 1.3;
     if (isTooSoon) advanceScore -= 12.0;
 
     // Bônus de contorno melódico (direção do salto em semitons coerente com a partitura)
@@ -1109,9 +1140,9 @@ export function determineSongScoreChord(
     }
   }
 
-  // 3. Reentrada após pausa real (> 650ms):
-  // Apenas quando o músico parou e retomou em outra seção, busca o novo trecho pelas 2 primeiras notas.
-  if (context?.justResumedFromPause) {
+  // 3. Reentrada após pausa real (> 650ms) ou no início da música:
+  // Só reposiciona se o fluxo local atual não encontrou um avanço imediato claro.
+  if (context?.justResumedFromPause && (bestCandidateIdx === currentChordIndex || bestCandidateScore < 13.0)) {
     const jump = findSectionJumpTarget(
       score,
       currentChordIndex,

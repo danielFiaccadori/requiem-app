@@ -342,16 +342,18 @@ export const isChordDiatonic = (chord: string, tonality: string): boolean => {
 
   const isMinor = parsed.suffix.startsWith("m") && !parsed.suffix.startsWith("maj");
   const isDim = parsed.suffix.startsWith("dim");
+  const isDominant7 = parsed.suffix === "7" || /^7($|[^0-9])/.test(parsed.suffix);
   const isMajor = !isMinor && !isDim;
 
-  // Campo harmônico maior (e seu respectivo menor natural)
-  if (interval === 0 && isMajor) return true;  // I
-  if (interval === 2 && isMinor) return true;  // ii
-  if (interval === 4 && isMinor) return true;  // iii
-  if (interval === 5 && isMajor) return true;  // IV
-  if (interval === 7 && isMajor) return true;  // V
-  if (interval === 9 && isMinor) return true;  // vi
-  if (interval === 11 && isDim) return true;   // vii°
+  // Campo harmônico maior (e seu respectivo menor natural):
+  // Dominante com 7ª menor ("7") só é diatônica no V grau (G7 em C), nunca no I (C7) ou IV (F7).
+  if (interval === 0 && isMajor && !isDominant7) return true;  // I
+  if (interval === 2 && isMinor) return true;                    // ii
+  if (interval === 4 && isMinor) return true;                    // iii
+  if (interval === 5 && isMajor && !isDominant7) return true;  // IV
+  if (interval === 7 && isMajor) return true;                    // V / V7
+  if (interval === 9 && isMinor) return true;                    // vi
+  if (interval === 11 && isDim) return true;                     // vii°
 
   return false;
 };

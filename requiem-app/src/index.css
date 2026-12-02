@@ -25,3 +25,53 @@ input:-webkit-autofill:active {
   0%, 100% { opacity: inherit; }
   50% { opacity: 0.1; }
 }
+
+/* Custom dark studio slider */
+.requiem-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+.requiem-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #34d399;
+  border: 2px solid #0b0e12;
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.5), 0 0 12px rgba(16, 185, 129, 0.45);
+  cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.requiem-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 1px rgba(110, 231, 183, 0.75), 0 0 16px rgba(16, 185, 129, 0.65);
+}
+
+.requiem-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #34d399;
+  border: 2px solid #0b0e12;
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.5), 0 0 12px rgba(16, 185, 129, 0.45);
+  cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+/* Hide default numeric input spinners for clean studio BPM input */
+.no-spinner::-webkit-outer-spin-button,
+.no-spinner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}

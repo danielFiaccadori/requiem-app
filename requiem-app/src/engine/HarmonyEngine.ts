@@ -66,7 +66,7 @@ export const HARMONY_GRAPH: Readonly<Record<string, ChordNode>> = {
   B7: { notes: [11, 3, 6, 9], allowedTransitions: ["E", "C#m", "Em", "B7", "E7", "A", "F#m"] },
   "F#7": { notes: [6, 10, 1, 4], allowedTransitions: ["B", "G#m", "Bm", "F#7", "B7", "E", "C#m"] },
   "C#7": { notes: [1, 5, 8, 11], allowedTransitions: ["F#", "D#m", "F#m", "C#7", "F#7", "B"] },
-  C7: { notes: [0, 4, 7, 10], allowedTransitions: ["F", "Dm", "Fm", "C7", "F7", "Bb", "Gm"] },
+  C7: { notes: [0, 4, 7, 10], allowedTransitions: ["F", "Dm", "Fm", "C", "G", "Am", "G7", "F7", "Bb", "Gm"] },
   F7: { notes: [5, 9, 0, 3], allowedTransitions: ["Bb", "Gm", "Bbm", "F7", "Bb7", "Eb", "Cm"] },
   Bb7: { notes: [10, 2, 5, 8], allowedTransitions: ["Eb", "Cm", "Bb7", "Eb7", "Ab", "Fm"] },
   Eb7: { notes: [3, 7, 10, 1], allowedTransitions: ["Ab", "Fm", "Eb7", "Ab7", "Db"] },
@@ -461,6 +461,18 @@ export function determineNextChord(
   }
   const avgAmplitude = Math.max(0.2, sumAmp / density);
 
+  const hasSongGrammar = Boolean(songGrammar && songGrammar.vocabulary && songGrammar.vocabulary.length > 0);
+
+  // Ao iniciar uma nova música/frase sem partitura MIDI, ancora sempre na tônica da tonalidade ativa
+  // (ex: C em Dó Maior mesmo começando por Mi em Ode to Joy ou Dó na escala), evitando aberturas ambíguas como IV ou vi.
+  if (chordHistory.length === 0 && !hasSongGrammar && tonality !== "AUTO" && Boolean(tonality)) {
+    return {
+      chord: tonality,
+      velocity: avgAmplitude,
+      nextSongChordIndex: songPositionIndex >= 0 ? songPositionIndex : 0,
+    };
+  }
+
   // ── Heurística de Contorno e Cadência ──
   let isDescendingToTonic = false;
   let isDescendingToDominant = false;
@@ -489,7 +501,6 @@ export function determineNextChord(
   const scores: number[] = [];
 
   // Se houver gramática da música aprendida do MIDI, o espaço de busca foca nos acordes da obra!
-  const hasSongGrammar = Boolean(songGrammar && songGrammar.vocabulary && songGrammar.vocabulary.length > 0);
   const pool = hasSongGrammar
     ? (temperature > 0.65 
         ? Array.from(new Set([...songGrammar!.vocabulary, ...Object.keys(HARMONY_GRAPH)]))
@@ -507,10 +518,12 @@ export function determineNextChord(
 
     const isAllowedGraph = currentNode?.allowedTransitions.includes(candidateName) ?? false;
     const isAllowedNeural = neuralProb > NEURAL_OVERRIDE_THRESHOLD;
+    const isDiatonicCandidate = tonality !== "AUTO" && Boolean(tonality) && isChordDiatonic(candidateName, tonality);
     const isSongChord = hasSongGrammar && songGrammar!.vocabulary.includes(candidateName);
 
-    // Se NÃO tiver gramática, aplica a regra padrão do grafo ou neural
-    if (!hasSongGrammar && !isAllowedGraph && !isAllowedNeural) continue;
+    // Sem gramatica de MIDI: permite transicoes do grafo, override neural OU qualquer acorde diatonico do tom ativo
+    // (evita ficar preso em subgrafos sem saida como C7 ou na inicializacao antes de alinhar o tom)
+    if (!hasSongGrammar && !isAllowedGraph && !isAllowedNeural && !isDiatonicCandidate) continue;
     if (hasLeap && (candidateName.includes("7") || candidateName.includes("dim"))) neuralProb *= TENSION_BONUS;
 
     const chordNotes = getChordPitchClasses(candidateName);
@@ -551,15 +564,15 @@ export function determineNextChord(
       }
     }
 
-    // ── Filtro Funcional de Campo Harmônico (Scale Masking) ──
+    // ── Filtro Funcional de Campo Harmônico (Scale Masking Aditivo) ──
+    // Usa deltas aditivos para evitar inversao de sinal quando acousticScore for negativo.
     if (tonality !== "AUTO" && tonality) {
       const roman = chordToRoman(candidateName, tonality);
       const baseRoman = roman.replace(/[^IVvxi]/g, '');
 
-      if (isChordDiatonic(candidateName, tonality)) {
-        // Forte bônus tonal para acordes diatônicos
-        const scaleBias = Math.max(1.3, 2.4 / Math.max(0.2, temperature));
-        finalScore *= scaleBias;
+      if (isDiatonicCandidate) {
+        const diatonicBonus = Math.min(4.8, 2.2 / Math.max(0.25, temperature));
+        finalScore += diatonicBonus;
 
         // Bônus funcional para cadências no tom (I, IV, V, ii)
         if (baseRoman === "I" || baseRoman === "i") finalScore += 1.2;
@@ -568,21 +581,21 @@ export function determineNextChord(
       } else {
         // Acorde fora do tom: se fizer parte do arranjo do MIDI, respeita!
         if (isSongChord) {
-          finalScore *= 1.2; // O arranjo escolheu esse acorde expressivo intencionalmente
+          finalScore += 1.0;
         } else {
-          const penalty = Math.min(0.7, 0.15 + (temperature * 0.35));
-          finalScore *= penalty;
+          const nonDiatonicPenalty = Math.max(1.8, 4.2 - temperature * 1.6);
+          finalScore -= nonDiatonicPenalty;
         }
       }
 
-      // ── Anti-Estagnação Harmônica ──
-      if (chordHistory.length >= 2) {
+      // ── Anti-Estagnação Harmônica (aditiva, independente do sinal) ──
+      if (chordHistory.length >= 1) {
         const last1 = chordHistory[chordHistory.length - 1];
-        const last2 = chordHistory[chordHistory.length - 2];
+        const last2 = chordHistory.length >= 2 ? chordHistory[chordHistory.length - 2] : null;
         if (candidateName === last1 && last1 === last2) {
-          finalScore *= 0.55;
+          finalScore -= 4.5;
         } else if (candidateName === last1) {
-          finalScore *= 0.88;
+          finalScore -= 1.8;
         }
       }
 

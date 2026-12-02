@@ -20,6 +20,11 @@ export interface PianoSequence {
   progression?: SequenceChord[];
 }
 
+export interface LiveMeter {
+  numerator: number;
+  denominator: number;
+}
+
 export interface StringEngineApi {
   playMIDINote: (midi: number, duration?: number, velocity?: number, delay?: number) => void;
   playChord: (chordName: string, duration?: number, velocity?: number) => void;
@@ -31,10 +36,10 @@ export interface StringEngineApi {
   setTrackMute: (trackIndex: number, muted: boolean) => void;
 
   // Acompanhamento ao vivo (nao afeta a tela de edicao)
-  /** Inicia/transiciona o acorde ao vivo (pad etereo sustentado + arpejo continuo improvisado de piano). */
-  playLiveNotes: (midis: number[], velocity: number, overlap?: number, nextMidis?: number[]) => void;
-  /** Atualiza em tempo real a velocidade (ms por nota), dinamica e estado de espera do arpejo. */
-  setLiveArpeggioParams: (stepMs: number, velocity?: number, isWaiting?: boolean) => void;
+  /** Inicia/transiciona o acorde ao vivo (pad etereo sustentado + arpejo ou acordes batidos). */
+  playLiveNotes: (midis: number[], velocity: number, overlap?: number, nextMidis?: number[], meter?: LiveMeter, arpeggioEnabled?: boolean) => void;
+  /** Atualiza em tempo real a velocidade (ms por passo), dinamica, espera, compasso e modo de arpejo. */
+  setLiveArpeggioParams: (stepMs: number, velocity?: number, isWaiting?: boolean, meter?: LiveMeter, arpeggioEnabled?: boolean) => void;
   /** Libera todas as notas ao vivo com fade-out curto. */
   releaseLive: (fadeSec?: number) => void;
   /** Ajusta o ganho geral ao vivo (0-1.2) conforme a dinamica do cantor. */
@@ -46,10 +51,75 @@ export interface StringEngineApi {
 const PIANO_PEDAL_SUSTAIN_RELEASE = 2.4;
 const PAD_BASE_VOLUME_DB = -14;
 
-// Pesos metricos de um compasso 6/8 (tempo 1 forte, tempo 4 meio-forte, demais suaves)
-const ARP_STEP_ACCENTS = [1.0, 0.65, 0.72, 0.86, 0.70, 0.62];
+/**
+ * Retorna true para formulas de compasso compostas (ex: 6/8, 9/8, 12/8, 6/4, 9/4, 12/4),
+ * diferenciando de compassos simples como 2/4, 3/4, 4/4 e 3/8.
+ */
+export function isCompoundMeter(meter?: LiveMeter | null): boolean {
+  if (!meter || !meter.numerator) return false;
+  return meter.numerator >= 6 && meter.numerator % 3 === 0;
+}
 
-interface ArpStep {
+// Pesos metricos para compassos compostos: binario (6), ternario (9) e quaternario (12)
+const COMPOUND_ACCENTS_6 = [1.0, 0.65, 0.72, 0.86, 0.70, 0.62];
+const COMPOUND_ACCENTS_9 = [1.0, 0.64, 0.70, 0.84, 0.64, 0.68, 0.78, 0.62, 0.58];
+const COMPOUND_ACCENTS_12 = [1.0, 0.64, 0.70, 0.78, 0.62, 0.66, 0.88, 0.64, 0.70, 0.74, 0.60, 0.58];
+
+export function getCompoundStepAccents(numerator: number): number[] {
+  if (numerator === 6) return COMPOUND_ACCENTS_6;
+  if (numerator === 9) return COMPOUND_ACCENTS_9;
+  if (numerator === 12) return COMPOUND_ACCENTS_12;
+  const groups = Math.max(2, Math.round(numerator / 3));
+  const accents: number[] = [];
+  for (let g = 0; g < groups; g++) {
+    const beatAccent = g === 0 ? 1.0 : g % 2 === 0 ? 0.86 : 0.76;
+    accents.push(beatAccent, 0.63, 0.68);
+  }
+  return accents;
+}
+
+const SIMPLE_ARP_ACCENTS_4 = [1.0, 0.65, 0.82, 0.62];
+const SIMPLE_ARP_ACCENTS_6 = [1.0, 0.64, 0.82, 0.62, 0.78, 0.60];
+const SIMPLE_ARP_ACCENTS_8 = [1.0, 0.64, 0.78, 0.62, 0.88, 0.64, 0.74, 0.60];
+
+export function getArpSubdivisions(meter: LiveMeter): number {
+  if (isCompoundMeter(meter)) {
+    return meter.numerator >= 6 && meter.numerator % 3 === 0 ? meter.numerator : 6;
+  }
+  const num = Math.max(1, meter.numerator || 4);
+  return meter.denominator === 4 ? num * 2 : num;
+}
+
+export function getArpStepAccents(meter: LiveMeter): number[] {
+  if (isCompoundMeter(meter)) {
+    return getCompoundStepAccents(getArpSubdivisions(meter));
+  }
+  const subdivisions = getArpSubdivisions(meter);
+  if (subdivisions === 4) return SIMPLE_ARP_ACCENTS_4;
+  if (subdivisions === 6) return SIMPLE_ARP_ACCENTS_6;
+  if (subdivisions === 8) return SIMPLE_ARP_ACCENTS_8;
+  return Array.from({ length: subdivisions }, (_, i) => {
+    if (i === 0) return 1.0;
+    const isBeat = meter.denominator === 4 ? i % 2 === 0 : true;
+    return isBeat ? 0.78 : 0.62;
+  });
+}
+
+/**
+ * Curva de intensidade decrescente para acordes batidos em compassos simples
+ * (ex: em 4/4 -> 1: F, 2: mF, 3: mP, 4: P).
+ */
+export function getSimpleBeatAccents(beatsPerBar: number): number[] {
+  if (beatsPerBar <= 1) return [1.0];
+  if (beatsPerBar === 2) return [1.0, 0.55];
+  if (beatsPerBar === 3) return [1.0, 0.68, 0.42];
+  if (beatsPerBar === 4) return [1.0, 0.78, 0.58, 0.40];
+  return Array.from({ length: beatsPerBar }, (_, i) =>
+    Number((1.0 - (0.6 * i) / (beatsPerBar - 1)).toFixed(2))
+  );
+}
+
+export interface ArpStep {
   midi: number;
   /** Multiplicador expressivo do tempo desse passo (rubato interno do pianista) */
   timingMult: number;
@@ -60,13 +130,14 @@ interface ArpStep {
 }
 
 /**
- * Extrai as vozes consonantes do acorde e monta um ciclo improvisado de 6 notas
- * que varia organicamente conforme o pianista aguarda no mesmo acorde.
+ * Extrai as vozes consonantes do acorde e monta um ciclo improvisado ajustado ao
+ * tipo de compasso composto: binario (6), ternario (9) ou quaternario (12).
  */
-function buildImprovisedCycle(
+export function buildCompoundArpCycle(
   sortedMidis: number[],
   cycleIndex: number,
-  nextSortedMidis: number[]
+  nextSortedMidis: number[],
+  subdivisions: number = 6
 ): ArpStep[] {
   if (sortedMidis.length === 0) return [];
   const bass = sortedMidis[0];
@@ -85,7 +156,6 @@ function buildImprovisedCycle(
   let bridgeNote: number | null = null;
   if (cycleIndex >= 1 && nextSortedMidis.length > 0) {
     const nextTarget = nextSortedMidis[1] ?? nextSortedMidis[0] + 12;
-    // Escolhe uma nota comum ou vizinha por grau conjunto entre o acorde atual e o proximo
     const candidates = [m1, m2, top, highCand1];
     let bestDiff = Infinity;
     for (const c of candidates) {
@@ -97,45 +167,154 @@ function buildImprovisedCycle(
     }
   }
 
-  // Seleciona o desenho melodico do arpejo conforme o numero do ciclo no mesmo acorde
   const variant = cycleIndex === 0 ? 0 : 1 + ((cycleIndex - 1) % 4);
+  const targetLen = subdivisions >= 2 ? subdivisions : 6;
 
   let notes: number[];
   let timingPattern: number[];
 
-  switch (variant) {
-    case 0:
-      // Entrada firme: Baixo -> 3a -> 5a -> 8a -> 5a -> 3a
-      notes = [bass, m1, m2, top, m2, m1];
-      timingPattern = [1.04, 0.96, 0.98, 1.04, 0.98, 1.0];
-      break;
-    case 1:
-      // Abertura eterea para o agudo enquanto espera
-      notes = [bass, m2, top, highCand1, top, bridgeNote ?? m2];
-      timingPattern = [1.06, 0.94, 0.96, 1.12, 0.95, 0.97];
-      break;
-    case 2:
-      // Dedilhado quebrado estilo balada (muda o grave para o tenor para respirar)
-      notes = [tenorBass, m1, top, m2, highCand2, bridgeNote ?? m1];
-      timingPattern = [1.14, 0.92, 0.94, 1.08, 0.95, 0.97];
-      break;
-    case 3:
-      // Balanco lirico descendente com respiracao no meio do compasso
-      notes = [bass, top, m2, highCand1, m2, m1];
-      timingPattern = [1.08, 0.94, 1.16, 0.92, 0.94, 0.96];
-      break;
-    default:
-      // Variacao ampla cruzando regioes ate a ponte do proximo acorde
-      notes = [tenorBass, m2, m1, highCand1, top, bridgeNote ?? m2];
-      timingPattern = [1.10, 0.94, 0.96, 1.10, 0.94, 0.96];
-      break;
+  if (targetLen === 9) {
+    // Ternario composto (9/8, 9/4): 3 pulsos de 3 subdivisoes (3 + 3 + 3)
+    switch (variant) {
+      case 0:
+        notes = [bass, m1, m2, top, m2, m1, top, m2, m1];
+        timingPattern = [1.05, 0.96, 0.98, 1.04, 0.96, 0.98, 1.03, 0.98, 1.0];
+        break;
+      case 1:
+        notes = [bass, m1, m2, top, highCand1, top, m2, m1, bridgeNote ?? m2];
+        timingPattern = [1.06, 0.94, 0.97, 1.08, 1.06, 0.94, 1.02, 0.96, 0.97];
+        break;
+      case 2:
+        notes = [tenorBass, m1, top, m2, highCand2, top, m1, m2, bridgeNote ?? m1];
+        timingPattern = [1.1, 0.93, 0.95, 1.06, 0.95, 0.97, 1.04, 0.96, 0.98];
+        break;
+      case 3:
+        notes = [bass, m2, top, highCand1, top, m2, highCand1, m2, m1];
+        timingPattern = [1.07, 0.95, 0.96, 1.08, 0.95, 0.97, 1.05, 0.96, 0.98];
+        break;
+      default:
+        notes = [tenorBass, m2, m1, top, highCand1, m2, top, m2, bridgeNote ?? m1];
+        timingPattern = [1.08, 0.94, 0.96, 1.06, 0.96, 0.98, 1.04, 0.96, 0.98];
+        break;
+    }
+  } else if (targetLen === 12) {
+    // Quaternario composto (12/8, 12/4): 4 pulsos de 3 subdivisoes (3 + 3 + 3 + 3)
+    switch (variant) {
+      case 0:
+        notes = [bass, m1, m2, top, m2, m1, tenorBass, m1, m2, top, m2, m1];
+        timingPattern = [1.04, 0.96, 0.98, 1.02, 0.96, 0.98, 1.04, 0.96, 0.98, 1.02, 0.98, 1.0];
+        break;
+      case 1:
+        notes = [bass, m1, m2, top, highCand1, top, m2, top, highCand2, top, m2, bridgeNote ?? m1];
+        timingPattern = [1.06, 0.94, 0.97, 1.04, 1.06, 0.95, 1.03, 0.95, 1.04, 1.0, 0.96, 0.98];
+        break;
+      case 2:
+        notes = [tenorBass, m1, top, m2, highCand1, top, bass, m1, m2, highCand2, top, bridgeNote ?? m2];
+        timingPattern = [1.08, 0.94, 0.96, 1.04, 0.96, 0.98, 1.06, 0.94, 0.97, 1.04, 0.96, 0.98];
+        break;
+      case 3:
+        notes = [bass, m2, top, highCand1, top, m2, m1, m2, top, highCand1, m2, bridgeNote ?? m1];
+        timingPattern = [1.06, 0.95, 0.97, 1.06, 0.95, 0.97, 1.04, 0.96, 0.98, 1.04, 0.96, 0.98];
+        break;
+      default:
+        notes = [tenorBass, m2, m1, top, highCand1, highCand2, top, m2, m1, top, m2, bridgeNote ?? m1];
+        timingPattern = [1.08, 0.94, 0.96, 1.04, 0.96, 0.98, 1.05, 0.95, 0.97, 1.03, 0.96, 0.98];
+        break;
+    }
+  } else if (targetLen === 4) {
+    // Binario simples subdividido (2/4 -> 4 colcheias: 2 + 2)
+    switch (variant) {
+      case 0:
+        notes = [bass, m1, m2, m1];
+        timingPattern = [1.05, 0.96, 1.02, 0.97];
+        break;
+      case 1:
+        notes = [bass, m2, top, bridgeNote ?? m1];
+        timingPattern = [1.06, 0.95, 1.03, 0.96];
+        break;
+      case 2:
+        notes = [tenorBass, m1, top, bridgeNote ?? m2];
+        timingPattern = [1.08, 0.94, 1.02, 0.96];
+        break;
+      case 3:
+        notes = [bass, top, m2, m1];
+        timingPattern = [1.06, 0.95, 1.02, 0.97];
+        break;
+      default:
+        notes = [tenorBass, m2, highCand1, bridgeNote ?? m1];
+        timingPattern = [1.08, 0.94, 1.02, 0.96];
+        break;
+    }
+  } else if (targetLen === 8) {
+    // Quaternario simples subdividido (4/4 -> 8 colcheias: 2 + 2 + 2 + 2)
+    switch (variant) {
+      case 0:
+        notes = [bass, m1, m2, top, tenorBass, m2, top, m1];
+        timingPattern = [1.04, 0.96, 1.01, 0.97, 1.03, 0.96, 1.01, 0.98];
+        break;
+      case 1:
+        notes = [bass, m1, m2, top, highCand1, top, m2, bridgeNote ?? m1];
+        timingPattern = [1.06, 0.95, 1.02, 0.97, 1.04, 0.96, 1.0, 0.97];
+        break;
+      case 2:
+        notes = [tenorBass, m1, m2, top, bass, m2, highCand2, bridgeNote ?? m1];
+        timingPattern = [1.08, 0.94, 1.02, 0.96, 1.05, 0.95, 1.02, 0.96];
+        break;
+      case 3:
+        notes = [bass, m2, top, m1, highCand1, top, m2, m1];
+        timingPattern = [1.06, 0.95, 1.02, 0.97, 1.04, 0.96, 1.01, 0.97];
+        break;
+      default:
+        notes = [tenorBass, m2, m1, top, highCand1, m2, top, bridgeNote ?? m1];
+        timingPattern = [1.07, 0.95, 1.01, 0.97, 1.04, 0.96, 1.01, 0.97];
+        break;
+    }
+  } else {
+    // Binario composto (6/8, 6/4), ternario simples subdividido (3/4 -> 6) e fallback
+    switch (variant) {
+      case 0:
+        notes = [bass, m1, m2, top, m2, m1];
+        timingPattern = [1.04, 0.96, 0.98, 1.04, 0.98, 1.0];
+        break;
+      case 1:
+        notes = [bass, m2, top, highCand1, top, bridgeNote ?? m2];
+        timingPattern = [1.06, 0.94, 0.96, 1.12, 0.95, 0.97];
+        break;
+      case 2:
+        notes = [tenorBass, m1, top, m2, highCand2, bridgeNote ?? m1];
+        timingPattern = [1.14, 0.92, 0.94, 1.08, 0.95, 0.97];
+        break;
+      case 3:
+        notes = [bass, top, m2, highCand1, m2, m1];
+        timingPattern = [1.08, 0.94, 1.16, 0.92, 0.94, 0.96];
+        break;
+      default:
+        notes = [tenorBass, m2, m1, highCand1, top, bridgeNote ?? m2];
+        timingPattern = [1.1, 0.94, 0.96, 1.1, 0.94, 0.96];
+        break;
+    }
+
+    if (targetLen < 6) {
+      notes = notes.slice(0, targetLen);
+      timingPattern = timingPattern.slice(0, targetLen);
+    } else if (targetLen > 6) {
+      const baseNotes = [...notes];
+      const baseTiming = [...timingPattern];
+      const tailNotes = [m1, m2, top];
+      while (notes.length < targetLen) {
+        const idx = notes.length;
+        notes.push(idx === targetLen - 1 && bridgeNote !== null ? bridgeNote : tailNotes[idx % tailNotes.length] ?? baseNotes[idx % baseNotes.length]);
+        timingPattern.push(baseTiming[idx % baseTiming.length] ?? 1.0);
+      }
+    }
   }
 
+  const lastIdx = notes.length - 1;
   return notes.map((midi, idx) => ({
     midi,
     timingMult: timingPattern[idx] ?? 1.0,
     velMult: idx === 0 && variant > 0 ? 0.88 : 1.0,
-    isBridge: idx === 5 && bridgeNote !== null && variant > 0,
+    isBridge: idx === lastIdx && bridgeNote !== null && variant > 0,
   }));
 }
 
@@ -185,6 +364,9 @@ export function useStringEngine(): StringEngineApi {
   const liveArpStepMsRef = useRef<number>(360);
   const liveArpVelRef = useRef<number>(0.72);
   const liveArpWaitingRef = useRef<boolean>(false);
+  const liveMeterRef = useRef<LiveMeter>({ numerator: 4, denominator: 4 });
+  const liveArpeggioEnabledRef = useRef<boolean>(false);
+  const scheduleNextArpStepRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let disposed = false;
@@ -421,62 +603,151 @@ export function useStringEngine(): StringEngineApi {
     }
 
     const piano = pianoSynthRef.current;
-    if (!piano || liveArpMidisRef.current.length === 0) return;
+    const sortedMidis = liveArpMidisRef.current;
+    if (!piano || sortedMidis.length === 0) return;
 
-    // Ao iniciar um novo ciclo no mesmo acorde, gera uma nova variacao improvisada
-    if (liveArpStepIdxRef.current === 0 || liveArpCycleStepsRef.current.length === 0) {
-      liveArpCycleStepsRef.current = buildImprovisedCycle(
-        liveArpMidisRef.current,
-        liveArpCycleRef.current,
-        liveArpNextMidisRef.current
-      );
-    }
-
-    const cycleSteps = liveArpCycleStepsRef.current;
-    if (cycleSteps.length === 0) return;
-
-    const stepIdx = liveArpStepIdxRef.current % cycleSteps.length;
-    const step = cycleSteps[stepIdx];
-    const accent = ARP_STEP_ACCENTS[stepIdx % ARP_STEP_ACCENTS.length] ?? 0.7;
+    const meter = liveMeterRef.current;
+    const arpeggioOn = liveArpeggioEnabledRef.current;
     const baseVel = liveArpVelRef.current;
-    const waitingAttenuation = liveArpWaitingRef.current ? 0.84 : 1.0;
+    let nextDelayMs: number;
 
-    // Micro-humanizacao de toque (±4%) e ponte suavizada
-    const bridgeScale = step.isBridge ? 0.86 : 1.0;
-    const humanVel = Math.min(
-      0.98,
-      Math.max(0.12, baseVel * accent * step.velMult * bridgeScale * waitingAttenuation * (0.96 + Math.random() * 0.08))
-    );
+    if (arpeggioOn) {
+      const subdivisions = getArpSubdivisions(meter);
+      // Ao iniciar um novo ciclo no mesmo acorde, gera uma nova variacao improvisada ajustada ao compasso
+      if (liveArpStepIdxRef.current === 0 || liveArpCycleStepsRef.current.length !== subdivisions) {
+        liveArpCycleStepsRef.current = buildCompoundArpCycle(
+          sortedMidis,
+          liveArpCycleRef.current,
+          liveArpNextMidisRef.current,
+          subdivisions
+        );
+      }
 
-    const baseStepMs = Math.min(620, Math.max(165, liveArpStepMsRef.current));
-    const expressiveStepMs = baseStepMs * step.timingMult * (liveArpWaitingRef.current ? 1.08 : 1.0);
-    // Sustentacao de pedal generosa para as notas se fundirem como um piano de cauda real
-    const noteHoldSec = Math.max(0.65, (expressiveStepMs / 1000) * 2.6);
+      const cycleSteps = liveArpCycleStepsRef.current;
+      if (cycleSteps.length === 0) return;
 
-    try {
-      const noteName = Tone.Frequency(step.midi, "midi").toNote();
-      piano.triggerAttackRelease(noteName, noteHoldSec, Tone.now() + 0.008, humanVel);
-    } catch {
-      // ignore
-    }
+      const stepIdx = liveArpStepIdxRef.current % cycleSteps.length;
+      const step = cycleSteps[stepIdx];
+      const accents = getArpStepAccents(meter);
+      const accent = accents[stepIdx % accents.length] ?? 0.7;
+      const waitingAttenuation = liveArpWaitingRef.current ? 0.84 : 1.0;
 
-    const nextIdx = stepIdx + 1;
-    if (nextIdx >= cycleSteps.length) {
-      liveArpStepIdxRef.current = 0;
-      liveArpCycleRef.current += 1;
+      // Micro-humanizacao de toque (±4%) e ponte suavizada
+      const bridgeScale = step.isBridge ? 0.86 : 1.0;
+      const humanVel = Math.min(
+        0.98,
+        Math.max(0.12, baseVel * accent * step.velMult * bridgeScale * waitingAttenuation * (0.96 + Math.random() * 0.08))
+      );
+
+      const baseStepMs = Math.min(620, Math.max(165, liveArpStepMsRef.current));
+      const expressiveStepMs = baseStepMs * step.timingMult * (liveArpWaitingRef.current ? 1.08 : 1.0);
+      // Sustentacao de pedal generosa para as notas se fundirem como um piano de cauda real
+      const noteHoldSec = Math.max(0.65, (expressiveStepMs / 1000) * 2.6);
+
+      try {
+        const noteName = Tone.Frequency(step.midi, "midi").toNote();
+        piano.triggerAttackRelease(noteName, noteHoldSec, Tone.now() + 0.008, humanVel);
+      } catch {
+        // ignore
+      }
+
+      const nextIdx = stepIdx + 1;
+      if (nextIdx >= cycleSteps.length) {
+        liveArpStepIdxRef.current = 0;
+        liveArpCycleRef.current += 1;
+      } else {
+        liveArpStepIdxRef.current = nextIdx;
+      }
+
+      // Leve rubato humano entre dedos (±7ms)
+      const jitterMs = (Math.random() - 0.5) * 14;
+      nextDelayMs = Math.max(150, Math.round(expressiveStepMs + jitterMs));
     } else {
-      liveArpStepIdxRef.current = nextIdx;
+      // Arpeggio desligado: marcacao de acordes batidos (1 por tempo),
+      // intensidade decrescente ao longo do compasso e tonica tocada apenas no tempo 1 na mao esquerda.
+      const beatsPerBar = isCompoundMeter(meter)
+        ? Math.max(1, Math.round(meter.numerator / 3))
+        : Math.max(1, meter.numerator || 4);
+      const beatIdx = liveArpStepIdxRef.current % beatsPerBar;
+      const accents = getSimpleBeatAccents(beatsPerBar);
+      const accent = accents[beatIdx] ?? 0.4;
+      const waitingAttenuation = liveArpWaitingRef.current ? 0.86 : 1.0;
+      const beatVel = Math.min(
+        0.98,
+        Math.max(0.08, baseVel * accent * waitingAttenuation * (0.98 + Math.random() * 0.04))
+      );
+
+      const beatMs = Math.min(2200, Math.max(180, liveArpStepMsRef.current)) * (liveArpWaitingRef.current ? 1.05 : 1.0);
+      const beatSec = beatMs / 1000;
+      const bassMidi = sortedMidis[0];
+      const rightHandMidis = sortedMidis.length > 1 ? sortedMidis.slice(1) : [bassMidi + 12];
+
+      try {
+        const triggerTime = Tone.now() + 0.008;
+        const rhHoldSec = Math.max(0.25, beatSec * 0.88);
+        const rhNoteNames = rightHandMidis.map((m) => Tone.Frequency(m, "midi").toNote());
+
+        if (beatIdx === 0) {
+          const bassHoldSec = Math.max(0.85, beatSec * beatsPerBar * 0.95);
+          const bassNoteName = Tone.Frequency(bassMidi, "midi").toNote();
+          piano.triggerAttackRelease(bassNoteName, bassHoldSec, triggerTime, beatVel);
+        }
+
+        piano.triggerAttackRelease(rhNoteNames, rhHoldSec, triggerTime, beatVel);
+      } catch {
+        // ignore
+      }
+
+      const nextBeatIdx = beatIdx + 1;
+      if (nextBeatIdx >= beatsPerBar) {
+        liveArpStepIdxRef.current = 0;
+        liveArpCycleRef.current += 1;
+      } else {
+        liveArpStepIdxRef.current = nextBeatIdx;
+      }
+
+      const jitterMs = (Math.random() - 0.5) * 8;
+      nextDelayMs = Math.max(170, Math.round(beatMs + jitterMs));
     }
 
-    // Leve rubato humano entre dedos (±7ms)
-    const jitterMs = (Math.random() - 0.5) * 14;
-    const nextDelayMs = Math.max(150, Math.round(expressiveStepMs + jitterMs));
-    liveArpLoopTimerRef.current = setTimeout(scheduleNextArpStep, nextDelayMs);
+    liveArpLoopTimerRef.current = setTimeout(() => {
+      scheduleNextArpStepRef.current();
+    }, nextDelayMs);
   }, []);
 
-  const setLiveArpeggioParams = useCallback((stepMs: number, velocity?: number, isWaiting?: boolean) => {
+  useEffect(() => {
+    scheduleNextArpStepRef.current = scheduleNextArpStep;
+  }, [scheduleNextArpStep]);
+
+  const setLiveArpeggioParams = useCallback((
+    stepMs: number,
+    velocity?: number,
+    isWaiting?: boolean,
+    meter?: LiveMeter,
+    arpeggioEnabled?: boolean
+  ) => {
+    if (meter && meter.numerator > 0 && meter.denominator > 0) {
+      const prev = liveMeterRef.current;
+      if (prev.numerator !== meter.numerator || prev.denominator !== meter.denominator) {
+        liveMeterRef.current = { numerator: meter.numerator, denominator: meter.denominator };
+        liveArpStepIdxRef.current = 0;
+        liveArpCycleRef.current = 0;
+        liveArpCycleStepsRef.current = [];
+        if (arpeggioEnabled === undefined) {
+          liveArpeggioEnabledRef.current = isCompoundMeter(liveMeterRef.current);
+        }
+      }
+    }
+    if (arpeggioEnabled !== undefined && liveArpeggioEnabledRef.current !== arpeggioEnabled) {
+      liveArpeggioEnabledRef.current = arpeggioEnabled;
+      liveArpStepIdxRef.current = 0;
+      liveArpCycleRef.current = 0;
+      liveArpCycleStepsRef.current = [];
+    }
     if (isFinite(stepMs) && stepMs > 0) {
-      liveArpStepMsRef.current = Math.min(620, Math.max(165, stepMs));
+      liveArpStepMsRef.current = liveArpeggioEnabledRef.current
+        ? Math.min(620, Math.max(165, stepMs))
+        : Math.min(2200, Math.max(180, stepMs));
     }
     if (velocity !== undefined && isFinite(velocity)) {
       liveArpVelRef.current = Math.min(1, Math.max(0.15, velocity));
@@ -490,7 +761,9 @@ export function useStringEngine(): StringEngineApi {
     midis: number[],
     velocity: number,
     overlap: number = 0,
-    nextMidis: number[] = []
+    nextMidis: number[] = [],
+    meter?: LiveMeter,
+    arpeggioEnabled?: boolean
   ) => {
     const piano = pianoSynthRef.current;
     const pad = padSynthRef.current;
@@ -498,11 +771,18 @@ export function useStringEngine(): StringEngineApi {
     try {
       stopLiveArpLoop();
 
+      if (meter && meter.numerator > 0 && meter.denominator > 0) {
+        liveMeterRef.current = { numerator: meter.numerator, denominator: meter.denominator };
+      }
+      liveArpeggioEnabledRef.current = arpeggioEnabled !== undefined
+        ? arpeggioEnabled
+        : isCompoundMeter(liveMeterRef.current);
+
       const sortedMidis = [...midis].sort((a, b) => a - b);
       const sortedNextMidis = [...nextMidis].sort((a, b) => a - b);
       const now = Tone.now();
       const startAt = now + 0.012;
-      // Troca de pedal fluida: deixa o final do arpejo anterior soar por cima da entrada do novo acorde
+      // Troca de pedal fluida: deixa o final do acorde anterior soar por cima da entrada do novo acorde
       const pedalOverlap = Math.max(0.18, overlap);
       const releaseAt = startAt + pedalOverlap;
       const vel = Math.min(1, Math.max(0.15, velocity));
@@ -510,14 +790,16 @@ export function useStringEngine(): StringEngineApi {
       piano.release = PIANO_PEDAL_SUSTAIN_RELEASE;
       piano.releaseAll(releaseAt);
 
-      // Inicia o novo ciclo de arpejo continuo cravado no Tempo 1 (Baixo)
+      // Inicia o novo ciclo cravado no Tempo 1 (Baixo/Tonica)
       liveArpVelRef.current = vel;
       liveArpMidisRef.current = sortedMidis;
       liveArpNextMidisRef.current = sortedNextMidis;
       liveArpCycleRef.current = 0;
       liveArpStepIdxRef.current = 0;
       liveArpWaitingRef.current = false;
-      liveArpCycleStepsRef.current = buildImprovisedCycle(sortedMidis, 0, sortedNextMidis);
+      liveArpCycleStepsRef.current = liveArpeggioEnabledRef.current
+        ? buildCompoundArpCycle(sortedMidis, 0, sortedNextMidis, getArpSubdivisions(liveMeterRef.current))
+        : [];
       scheduleNextArpStep();
 
       // Camada de pad etereo: mantem notas em comum sustentadas e faz crossfade nas novas
